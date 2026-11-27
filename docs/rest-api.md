@@ -93,7 +93,7 @@ The new password must be at least 8 characters.
 | GET | `/api/v1/projects/{project_id}/app-logs` | Read app log tail |
 | GET | `/api/v1/projects/{project_id}/app-logs/stream` | Stream app log over SSE |
 
-Project deletion is destructive for database records: it removes the project, related deploy tasks, related deploy task stages, deploy task reports, issue-to-deploy-task links, and webhook events associated with the project. Boards that were linked to the project keep their issues and are unlinked. It returns `409 Conflict` if the project has a `pending` or `running` deploy or rollback task. Physical deploy log files and application log files are not removed.
+Project deletion is destructive for database records: it removes the project, related deploy tasks, related deploy task stages, deploy task reports, and webhook events associated with the project. Boards that were linked to the project keep their issues and are unlinked. It returns `409 Conflict` if the project has a `pending` or `running` deploy or rollback task. Physical deploy log files and application log files are not removed.
 
 ## Deploy Tasks
 
@@ -106,6 +106,92 @@ Project deletion is destructive for database records: it removes the project, re
 | GET | `/api/v1/deploy-tasks/{task_id}/logs/stream` | Stream deploy log over SSE |
 | POST | `/api/v1/deploy-tasks/{task_id}/cancel` | Mark pending/running task canceled |
 | GET | `/api/v1/deploy-tasks/{task_id}/analysis` | Rule-based failure analysis |
+| GET | `/api/v1/deploy-tasks/{task_id}/reports` | Reports the task captured |
+
+## Reports
+
+A report is the structured artifact a deploy stage captures with `capture_as` (today `ai_review`). One task captures at most one report per type.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/deploy-tasks/{task_id}/reports` | List the reports a deploy task captured |
+| GET | `/api/v1/reports/{report_id}` | Get one report with its issues and markdown |
+| POST | `/api/v1/reports/{report_id}/share` | Enable sharing and rotate the share token |
+| DELETE | `/api/v1/reports/{report_id}/share` | Revoke the share link |
+| GET | `/api/v1/public/reports/{report_id}` | Read a shared report without a session |
+
+The first four need a bearer token like any other management endpoint. The last one is public: it authenticates with the share token in the `X-Report-Token` header instead of a session.
+
+Report shape:
+
+```json
+{
+  "data": {
+    "id": 12,
+    "type": "ai_review",
+    "project_id": 1,
+    "project_name": "my-app",
+    "task_id": 42,
+    "trigger_type": "manual",
+    "branch": "main",
+    "commit_id": "abc123",
+    "before_commit_id": "def456",
+    "deploy_status": "success",
+    "status": "success",
+    "conclusion": "issues_found",
+    "summary": "One high severity finding.",
+    "issues": [
+      {
+        "severity": "high",
+        "title": "Unbounded read",
+        "location": "internal/handler/logs.go:173",
+        "trigger": "a path outside app_dir",
+        "impact": "reads a file the project should not see",
+        "suggestion": "keep the path under app_dir",
+        "diff_hunk": "@@ -173,6 +173,10 @@ func safePathInDir(...)"
+      }
+    ],
+    "markdown": "# AI review\n...",
+    "share_enabled": false,
+    "created_at": "2026-09-14T10:01:35Z",
+    "updated_at": "2026-09-14T10:01:35Z"
+  },
+  "request_id": "req_xxx"
+}
+```
+
+`issues` is always an array, empty when the report found nothing. `error_message` appears only on a failed report. Each issue carries the excerpt of the reviewed diff it refers to in `diff_hunk`, so a reader can check a finding against the code that was actually committed.
+
+`status` is `success`, `failed` or `skipped`. `deploy_status` is the status of the deploy task that produced it, so a report can outlive the task's own outcome.
+
+Sharing rotates the token: `POST /reports/{report_id}/share` draws a fresh one, and every link handed out earlier stops working. The response carries the raw token and the link:
+
+```json
+{
+  "data": {
+    "report_id": 12,
+    "token": "s0m3-sh4r3-t0k3n",
+    "url": "https://go.postdare.com/reports/12#token=s0m3-sh4r3-t0k3n"
+  },
+  "request_id": "req_xxx"
+}
+```
+
+The raw token is never stored: it is derived from the report's own salt and the server secret, so a copy of the database yields no working link, and rotating `jwt.secret` invalidates every link at once. `DELETE /reports/{report_id}/share` revokes the link and answers `204`.
+
+A shared report exposes its `diff_hunk` excerpts to whoever holds the link. Revoke a link that has spread further than you intend.
+
+Errors:
+
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `DEPLOY_TASK_NOT_FOUND` | 404 | No deploy task with that id |
+| `REPORT_NOT_FOUND` | 404 | No report with that id, or the share token does not match |
+| `REPORT_LOAD_FAILED` | 500 | The report row exists but its task or project could not be read |
+| `REPORT_LIST_FAILED` | 500 | The reports of the task could not be listed |
+| `REPORT_SHARE_FAILED` | 500 | The share token could not be drawn or stored |
+| `REPORT_SHARE_REVOKE_FAILED` | 500 | The share could not be revoked |
+| `REPORT_TOKEN_REQUIRED` | 401 | `GET /public/reports/{report_id}` was called without `X-Report-Token` |
 
 ## Boards and Issues
 
@@ -246,3 +332,11 @@ The cap is 10 MiB, and only `image/png`, `image/jpeg`, `image/gif` and `image/we
 Lists support `page`, `page_size`, `sort`, and resource-specific filters such as `project_id`, `status`, and `provider`.
 
 `PATCH /settings` does not change live runtime configuration such as `jwt.secret`, `mcp.api_token`, deploy timeouts, or database settings. Runtime and secret settings are managed by environment variables, optional `config.yaml`, and generated `secrets.yaml`; changes require a backend restart.
+
+## MCP Endpoint
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/mcp` | MCP Streamable HTTP transport |
+
+`/mcp` sits next to the REST API rather than under `/api/v1`, because an MCP client is pointed at one URL. It exists only when `mcp.enabled` is true, takes the MCP API token only (a user JWT is refused), and answers JSON rather than an SSE stream. See `docs/mcp.md`.

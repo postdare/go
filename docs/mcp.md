@@ -125,14 +125,21 @@ Read tools are not affected: with the flag off, `list_boards` and `get_issue` st
 
 ## Resources
 
+Two URIs are fixed resources; the rest are templates a client fills in before reading. `resources/list` returns the fixed pair, `resources/templates/list` the templates.
+
+Fixed:
+
 - `postdare-go://projects`
+- `postdare-go://boards`
+
+Templates:
+
 - `postdare-go://projects/{project_id}`
 - `postdare-go://deploy-tasks/{task_id}`
 - `postdare-go://deploy-tasks/{task_id}/logs`
 - `postdare-go://projects/{project_id}/app-logs`
 - `postdare-go://deploy-tasks/{task_id}/reports`
 - `postdare-go://reports/{report_id}`
-- `postdare-go://boards`
 - `postdare-go://boards/{board_id}`
 - `postdare-go://boards/{board_id}/issues`
 - `postdare-go://issues/{issue_id}`
