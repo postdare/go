@@ -1,6 +1,6 @@
 ---
 name: postdare-go-api
-description: 用 Python 脚本调用 Postdare Go（postdare-go）发布控制台的开放接口 REST API——查项目、触发部署/回滚、等待任务终态、读部署日志和应用日志、看 webhook 事件、读 AI review 报告、项目 CRUD、看板与 issue（建卡/改卡/拖列/关联部署/上传图片）。脚本 scripts/postdare.py 只依赖标准库，支持 MCP token 与账号密码（JWT）两种鉴权。Use this skill whenever someone wants to call, script, automate, or integrate the postdare-go HTTP API — "帮我触发一次部署"、"写个脚本查部署状态"、"批量导入项目"、"建个看板把 issue 排一下"、"把 commit 和 issue 关联上"、"在 CI 里调用 postdare 接口"、"把发布结果推到别的系统"、"curl 一下 postdare 的接口怎么写" — or asks what the /api/v1 endpoints, request bodies, error codes or auth rules are.
+description: 用 Python 脚本调用 Postdare Go（postdare-go）发布控制台的开放接口 REST API——查项目、触发部署/回滚、等待任务终态、读部署日志和应用日志、看 webhook 事件、读 AI review 报告、项目 CRUD、看板与 issue（建卡/改卡/拖列/评论/上传图片）。脚本 scripts/postdare.py 只依赖标准库，支持 MCP token 与账号密码（JWT）两种鉴权。Use this skill whenever someone wants to call, script, automate, or integrate the postdare-go HTTP API — "帮我触发一次部署"、"写个脚本查部署状态"、"批量导入项目"、"建个看板把 issue 排一下"、"给 issue 加条评论"、"在 CI 里调用 postdare 接口"、"把发布结果推到别的系统"、"curl 一下 postdare 的接口怎么写" — or asks what the /api/v1 endpoints, request bodies, error codes or auth rules are.
 ---
 
 # Postdare Go 开放接口调用
@@ -71,7 +71,6 @@ postdare.py boards issues ENG --status todo --format table
 postdare.py issues create ENG '{"title":"部署日志尾巴是空的","priority":"high"}' --yes
 postdare.py issues update 42 '{"description":"1.4.2 复现"}' --yes
 postdare.py issues move 42 --status done --yes       # 也可用 --after/--before 指定邻居
-postdare.py issues link 42 100 --yes                 # commit message 没写到时手工关联部署任务
 postdare.py attachments upload ./screenshot.png --yes
 ```
 
@@ -91,6 +90,7 @@ postdare.py attachments upload ./screenshot.png --yes
 - **看板 issue 的 `--status` 会真的动卡片**：`issues move` / `issues update '{"status":...}'` 会给卡片在新列里重新算排序 key，把 `done`/`canceled` 走完。要真关闭 issue 才用它们，别拿来做“只改个优先级”。
 - **issue 的 `status` 与 `priority` 是固定集合**，不是自由文本；看板列固定为 `backlog`/`todo`/`in_progress`/`done`/`canceled`，所以“这个部署是否完成了这项工作”有一个后端可判定的答案，不需要额外配置。
 - **上传的图片只有被引用了才算数**：上传本身不绑定 issue，直到某个保存的描述里出现它的 `url`；24 小时无人引用的上传会被清理。
+- **`issues link` / `issues unlink` 已废弃**：服务端已经删掉了「issue ↔ 部署任务」这层关系（commit message 不再自动关联、不再自动关卡片），`POST /issues/{id}/deploy-links` 与 `DELETE /issues/{id}/deploy-links/{task_id}` 都不存在了。子命令保留着，但调用会直接报错并提示替代做法：要关卡片就 `issues update <id> '{"status":"done"}'`，要看发布就 `tasks get <task_id>`。
 
 失败时脚本把 `code` / `message` / `details` / `request_id` 打到 stderr，并对几个最容易误读的错误码附一条 hint，退出码 2。参数或本地校验问题退出 1。
 

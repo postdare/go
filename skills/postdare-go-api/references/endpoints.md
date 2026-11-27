@@ -135,10 +135,16 @@ DELETE 在项目还有 `pending`/`running` 任务时返回 `409`；物理的部�
 | GET | `/boards/{id}/labels` | 该看板 issue 已用过的去重标签 |
 | GET | `/boards/{id}/stream` | SSE，issue 变更时推一行 |
 | GET | `/issues/meta` | 服务端接受的 `statuses` 与 `priorities` |
-| GET | `/issues/{id}` | 详情，含 `identifier`、`board_key` |
+| GET | `/issues/{id}` | 详情，含 `identifier`、`board_key`、`comment_count` |
 | PATCH | `/issues/{id}` | 只写请求体里出现的字段 |
 | DELETE | `/issues/{id}` | `204` |
 | POST | `/issues/{id}/move` | `{status, after_id, before_id}` |
+| GET | `/issues/{id}/comments` | 评论线程，整条返回、最旧在前 |
+| POST | `/issues/{id}/comments` | `{body}`，`201` |
+| PATCH | `/issue-comments/{id}` | 改评论正文；仅作者或管理员，否则 `403 COMMENT_FORBIDDEN` |
+| DELETE | `/issue-comments/{id}` | `204`；仅作者或管理员 |
+
+**issue 不再关联部署任务**：`POST /issues/{id}/deploy-links` 与 `DELETE /issues/{id}/deploy-links/{task_id}` 已从服务端删除（commit message 里的 `fix ENG-42` 不再自动关联、也不再自动关卡片）。要关卡片就 `PATCH /issues/{id}` 改 `status`；要看发布就用 `/deploy-tasks/{id}`。
 
 ### 附件与用户
 
@@ -272,7 +278,11 @@ DELETE 在项目还有 `pending`/`running` 任务时返回 `409`；物理的部�
 | `ISSUE_PRIORITY_INVALID` | 422 | `priority` 不在允许集合里 |
 | `PROJECT_NOT_FOUND` | 422 | 看板关联的 `project_id` 不存在（与项目接口的 404 不同） |
 | `ASSIGNEE_NOT_FOUND` | 422 | `assignee_id` 对应用户不存在 |
-| `DEPLOY_TASK_NOT_FOUND` | 404 | 要关联的 `task_id` 不存在 |
+| `COMMENT_NOT_FOUND` | 404 | 评论 id 不存在 |
+| `COMMENT_FORBIDDEN` | 403 | 只有作者本人或管理员能改/删这条评论 |
+| `COMMENT_BODY_REQUIRED` | 422 | 评论正文 trim 后为空 |
+| `COMMENT_TOO_LONG` | 422 | 评论正文超过 20000 字符（`details.max_length`） |
+| `DEPLOY_TASK_NOT_FOUND` | 404 | 部署任务 id 不存在 |
 | `ATTACHMENT_MISSING` | 400 | 没带 `file` 字段 |
 | `ATTACHMENT_TYPE_UNSUPPORTED` | 415 | 不是 png/jpeg/gif/webp（含 SVG） |
 | `ATTACHMENT_EMPTY` | 422 | 文件是空的 |

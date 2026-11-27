@@ -44,6 +44,18 @@ ISSUE_PRIORITIES = {"urgent", "high", "medium", "low", "none"}
 # at this size, so checking here turns it into a sentence instead of a 413.
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
+# The issue-to-deploy-task link was removed from the server (the routes
+# POST /issues/{id}/deploy-links and DELETE /issues/{id}/deploy-links/{task_id}
+# no longer exist). The subcommands are kept as deprecated stubs: an agent that
+# still runs them gets a message naming the replacement, not a 404.
+REMOVED_LINK_MESSAGE = (
+    "issues link/unlink was removed from the server: an issue no longer carries "
+    "the deploy tasks that shipped it, and a commit message no longer moves a "
+    "card.\n"
+    "Use 'postdare.py issues update <issue_id> {\"status\": \"done\"}' to close a "
+    "card by hand, and 'postdare.py tasks get <task_id>' to inspect the release."
+)
+
 
 class ApiError(Exception):
     """A non-2xx answer from the backend, carrying its error envelope."""
@@ -657,13 +669,12 @@ def cmd_issues(client, args):
     elif args.action == "delete":
         require_yes(args, "delete an issue")
         emit(client.request("DELETE", f"/issues/{args.issue_id}"), args)
-    elif args.action == "link":
-        require_yes(args, "link a deploy task")
-        emit(client.request("POST", f"/issues/{args.issue_id}/deploy-links",
-                            body={"task_id": args.task_id}), args)
-    else:
-        require_yes(args, "unlink a deploy task")
-        emit(client.request("DELETE", f"/issues/{args.issue_id}/deploy-links/{args.task_id}"), args)
+    elif args.action in ("link", "unlink"):
+        # The issue-to-deploy-task link was removed from the server, so these
+        # endpoints are gone and the call would only ever answer 404. The
+        # subcommands stay so an existing workflow fails loudly with a
+        # replacement instead of a bare "no such route".
+        raise SystemExit(REMOVED_LINK_MESSAGE)
 
 
 def cmd_attachments(client, args):
@@ -855,7 +866,7 @@ def build_parser():
 
     issues, issues_sub = group("issues", help="issue cards on a board")
     leaf(issues_sub, "meta", help="the statuses and priorities the server accepts")
-    leaf(issues_sub, "get", help="one issue with its deploy links").add_argument("issue_id")
+    leaf(issues_sub, "get", help="one issue with its board key and comment count").add_argument("issue_id")
     i_create = leaf(issues_sub, "create", help="file a new issue")
     i_create.add_argument("board", help="id or board key")
     i_create.add_argument("data", help='JSON object, e.g. \'{"title":"fix deploy log tail","priority":"high"}\'')
@@ -868,10 +879,10 @@ def build_parser():
     i_move.add_argument("--after", type=int, help="id of the card it should follow")
     i_move.add_argument("--before", type=int, help="id of the card it should precede")
     leaf(issues_sub, "delete", help="delete an issue").add_argument("issue_id")
-    i_link = leaf(issues_sub, "link", help="attach a deploy task the commit message did not name")
+    i_link = leaf(issues_sub, "link", help="REMOVED: an issue no longer carries deploy task links")
     i_link.add_argument("issue_id")
     i_link.add_argument("task_id", type=int)
-    i_unlink = leaf(issues_sub, "unlink", help="drop a deploy task link")
+    i_unlink = leaf(issues_sub, "unlink", help="REMOVED: an issue no longer carries deploy task links")
     i_unlink.add_argument("issue_id")
     i_unlink.add_argument("task_id", type=int)
     issues.set_defaults(func=cmd_issues)
