@@ -43,6 +43,11 @@ Deploys run the project's configured `deploy_stages` — typed `[]model.ProjectS
 - One `pending`/`running` task per project, enforced with `SELECT ... FOR UPDATE` on the project row → `409 ErrProjectBusy`.
 - `runner.LocalCommandRunner` runs each command via `bash -lc` in its own process group (`Setpgid`); cancel/timeout kills the whole group. Per-task log at `{deploy.log_dir}/{task_id}.log`.
 
+### Response shapes
+
+- Every `/api/v1` answer carries the envelope `{"data": ..., "request_id": ...}`, written by the `util.OK` / `util.Created` / `util.Accepted` / `util.List` helpers.
+- **`GET /api/v1/version` is the one exception, and it is deliberately flat**: it answers `{"version": ..., "go": ...}` with no `data` wrapper. It is the only endpoint that needs no credentials — it is the probe endpoint — so clients read its top-level `version` field (`curl /api/v1/version | jq -r .version`). Wrapping it would answer `null` to every such client, which is a contract break, not a style choice. The exception is declared in `internal/handler/response_envelope_test.go`'s `directResponseAllowlist` and the shape is pinned by `internal/handler/version_test.go`; do not move this endpoint into the envelope without treating it as a breaking change.
+
 ### Security constraints enforced in code
 
 - Deploy/build/test commands come ONLY from project config — the deployed command is read from the project's `deploy_stages`, never from the deploy request. The web UI edits that command in the project form (`web/src/components/ProjectFields.tsx`), but the deploy request itself carries no command: `POST /api/v1/projects/{id}/deploy-tasks` takes an empty body. The command that runs is whatever `deploy_stages` already holds, so whoever may write project config may write a command.

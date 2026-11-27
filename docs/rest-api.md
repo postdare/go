@@ -48,6 +48,18 @@ Error response:
 | --- | --- | --- |
 | GET | `/api/v1/version` | Build version and Go runtime version |
 
+`GET /api/v1/version` is the one endpoint that answers flat, not in the
+envelope. It is the only endpoint that needs no credentials, so a probe is
+likely to read it, and the top-level `version` and `go` fields are an
+existing contract:
+
+```json
+{
+  "version": "dev",
+  "go": "go1.27.4"
+}
+```
+
 ## Auth
 
 | Method | Path | Description |

@@ -40,6 +40,7 @@ const handlerDir = "."
 var directResponseAllowlist = map[string]string{
 	"attachments.go": "GetAttachment serves the stored image bytes with c.Data, not JSON. The content type is the sniffed type of the file, so it is not a JSON envelope and must not be wrapped in one.",
 	"mcp.go":         "The MCP endpoint answers with a JSON-RPC frame (c.Data with a raw JSON-RPC payload). The JSON-RPC specification defines that frame's shape, so it cannot carry the REST envelope.",
+	"version.go":     "GET /api/v1/version is the one endpoint a client may call before it has a token, and its flat shape is an existing contract: a probe reads the top-level version field (curl /api/v1/version | jq -r .version). Wrapping it in the envelope would answer null to every such client, so the shape stays flat. It is the only endpoint in the API that answers flat.",
 }
 
 // envelopeCallers are the helpers that write the standard envelope. A handler
