@@ -16,7 +16,7 @@ const IssueMarkdownEditor = lazy(() =>
 function EditorLoading({ fill }: { fill: boolean }) {
   return (
     <div
-      className={cn("mt-1 min-h-28 animate-pulse rounded-md bg-surface-2/40", fill && "min-h-0 flex-1")}
+      className={cn("mt-1 min-h-28 rounded-md bg-surface-2/40", fill && "min-h-0 flex-1")}
       aria-hidden
     />
   );

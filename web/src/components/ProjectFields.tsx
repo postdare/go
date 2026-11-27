@@ -54,7 +54,7 @@ export function ProjectFields({ value, onChange }: Props) {
       </Field>
       <Field label="Git provider">
         <select
-          className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+          className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
           value={value.git_provider ?? "gitee"}
           onChange={(e) => set("git_provider", e.target.value)}
         >
@@ -128,7 +128,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
         <button
           type="button"
           onClick={add}
-          className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-ink hover:bg-muted/10"
+          className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-ink hover:bg-muted/10"
         >
           <Plus className="h-3.5 w-3.5" />
           Add stage
@@ -152,7 +152,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                   />
                   <div className="grid gap-2 md:grid-cols-2">
                     <select
-                      className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+                      className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
                       value={stage.type}
                       onChange={(e) => setType(index, e.target.value as ProjectStageType)}
                     >
@@ -161,7 +161,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                       <option value="outbound_webhook">Outbound webhook</option>
                     </select>
                     <select
-                      className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+                      className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
                       value={stage.run_when ?? ""}
                       onChange={(e) => update(index, { run_when: (e.target.value || undefined) as ProjectStageRunWhen | undefined })}
                     >
@@ -198,7 +198,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                           aria-label="报告 JSON 结构"
                           aria-pressed={Boolean(openHints[index])}
                           onClick={() => toggleHint(index)}
-                          className={`ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border hover:bg-muted/10 ${
+                          className={`ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border hover:bg-muted/10 ${
                             openHints[index] ? "border-primary text-primary" : "border-border text-muted"
                           }`}
                         >
@@ -227,7 +227,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                         onChange={(e) => updateConfig(index, { url: e.target.value })}
                       />
                       <select
-                        className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+                        className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
                         value={stage.config?.template ?? "dingtalk_text"}
                         onChange={(e) => updateConfig(index, { template: e.target.value as OutboundWebhookTemplate })}
                       >
@@ -250,7 +250,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                           aria-label="默认消息模板"
                           aria-pressed={Boolean(openHints[index])}
                           onClick={() => toggleHint(index)}
-                          className={`absolute -right-9 top-1 inline-flex h-7 w-7 items-center justify-center rounded-md border hover:bg-muted/10 ${
+                          className={`absolute -right-9 top-1 inline-flex h-7 w-7 items-center justify-center rounded-lg border hover:bg-muted/10 ${
                             openHints[index] ? "border-primary text-primary" : "border-border text-muted"
                           }`}
                         >
@@ -340,7 +340,7 @@ function IconButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted hover:bg-muted/10 disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-muted hover:bg-muted/10 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>

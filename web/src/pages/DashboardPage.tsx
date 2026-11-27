@@ -24,7 +24,7 @@ export function DashboardPage() {
         <MetricCard
           label="Projects"
           value={
-            <Link className="text-primary transition-colors hover:text-primary-strong hover:underline" to="/projects">
+            <Link className="text-primary transition-colors hover:text-primary/80 hover:underline" to="/projects">
               {data?.project_total ?? "—"}
             </Link>
           }

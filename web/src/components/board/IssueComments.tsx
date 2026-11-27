@@ -246,7 +246,7 @@ function CommentComposer({
 
   return (
     <div className="rounded-lg border border-border bg-surface-2/20 px-3 py-2 focus-within:border-primary/40">
-      <Suspense fallback={<div className="min-h-14 animate-pulse rounded-md bg-surface-2/40" aria-hidden />}>
+      <Suspense fallback={<div className="min-h-14 rounded-md bg-surface-2/40" aria-hidden />}>
         <IssueMarkdownEditor
           value={initialValue}
           placeholder={placeholder}

@@ -25,16 +25,16 @@ export function LogViewer({ log, liveLines, className }: { log?: string; liveLin
   };
 
   return (
-    <div ref={scrollRef} onScroll={handleScroll} className={cn("log-scroll h-[420px] overflow-auto rounded-lg border border-border bg-black p-3 font-mono text-[13px] leading-6 text-zinc-100", className)}>
+    <div ref={scrollRef} onScroll={handleScroll} className={cn("log-scroll h-[420px] overflow-auto rounded-lg border border-border bg-surface p-3 font-mono text-[13px] leading-6 text-ink", className)}>
       {text.length ? (
         text.map((line, index) => (
           <div key={`${index}-${line}`} className="whitespace-pre-wrap break-words">
-            <span className="select-none pr-3 text-zinc-500">{String(index + 1).padStart(3, "0")}</span>
+            <span className="select-none pr-3 text-muted">{String(index + 1).padStart(3, "0")}</span>
             {line}
           </div>
         ))
       ) : (
-        <div className="text-zinc-500">No log output</div>
+        <div className="text-muted">No log output</div>
       )}
     </div>
   );

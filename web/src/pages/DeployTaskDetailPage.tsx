@@ -98,7 +98,7 @@ export function DeployTaskDetailPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Deploy Log</CardTitle>
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => log.refetch()} disabled={log.isFetching}>
+            <Button variant="ghost" size="icon" onClick={() => log.refetch()} disabled={log.isFetching}>
               <RotateCcw className={cn("h-4 w-4 text-muted", log.isFetching && "animate-spin")} />
             </Button>
           </CardHeader>

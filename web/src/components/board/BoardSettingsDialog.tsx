@@ -73,7 +73,7 @@ export function BoardSettingsDialog({ board, open, onClose }: { board: Board; op
               </label>
               <select
                 id="board-settings-project"
-                className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2 text-sm text-ink outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/30"
+                className="mt-1 h-9 w-full rounded-lg border border-border bg-background px-2 text-sm text-ink outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
                 value={projectID}
                 onChange={(event) => setProjectID(event.target.value)}
               >
