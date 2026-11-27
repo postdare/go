@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
 
@@ -40,7 +40,7 @@ func (h *Handler) CreateIssueComment(c *gin.Context) {
 		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid comment payload", nil)
 		return
 	}
-	comment, err := h.Service.CreateIssueComment(c.Request.Context(), issue.ID, currentUserID(c), payload.Body)
+	comment, err := h.Board.CreateIssueComment(c.Request.Context(), issue.ID, currentUserID(c), payload.Body)
 	if err != nil {
 		h.commentError(c, err)
 		return
@@ -64,7 +64,7 @@ func (h *Handler) UpdateIssueComment(c *gin.Context) {
 		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid comment payload", nil)
 		return
 	}
-	updated, err := h.Service.UpdateIssueComment(c.Request.Context(), comment.ID, payload.Body)
+	updated, err := h.Board.UpdateIssueComment(c.Request.Context(), comment.ID, payload.Body)
 	if err != nil {
 		h.commentError(c, err)
 		return
@@ -81,7 +81,7 @@ func (h *Handler) DeleteIssueComment(c *gin.Context) {
 	if !h.mayWriteComment(c, comment) {
 		return
 	}
-	if err := h.Service.DeleteIssueComment(c.Request.Context(), comment.ID); err != nil {
+	if err := h.Board.DeleteIssueComment(c.Request.Context(), comment.ID); err != nil {
 		h.commentError(c, err)
 		return
 	}
@@ -93,7 +93,7 @@ func (h *Handler) loadComment(c *gin.Context) (model.IssueComment, bool) {
 	if !ok {
 		return model.IssueComment{}, false
 	}
-	comment, err := h.Service.LoadIssueComment(c.Request.Context(), id)
+	comment, err := h.Board.LoadIssueComment(c.Request.Context(), id)
 	if err != nil {
 		util.Error(c, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment not found", nil)
 		return model.IssueComment{}, false
@@ -119,13 +119,13 @@ func (h *Handler) mayWriteComment(c *gin.Context, comment model.IssueComment) bo
 
 func (h *Handler) commentError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrIssueNotFound):
+	case errors.Is(err, board.ErrIssueNotFound):
 		util.Error(c, http.StatusNotFound, "ISSUE_NOT_FOUND", "Issue not found", nil)
-	case errors.Is(err, service.ErrCommentNotFound):
+	case errors.Is(err, board.ErrCommentNotFound):
 		util.Error(c, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment not found", nil)
-	case errors.Is(err, service.ErrCommentEmpty):
+	case errors.Is(err, board.ErrCommentEmpty):
 		util.Error(c, http.StatusUnprocessableEntity, "COMMENT_BODY_REQUIRED", "Comment body is required", nil)
-	case errors.Is(err, service.ErrCommentTooLong):
+	case errors.Is(err, board.ErrCommentTooLong):
 		util.Error(c, http.StatusUnprocessableEntity, "COMMENT_TOO_LONG", "Comment is too long", gin.H{"max_length": model.MaxIssueCommentLength})
 	default:
 		util.Error(c, http.StatusInternalServerError, "COMMENT_WRITE_FAILED", "Failed to write comment", nil)

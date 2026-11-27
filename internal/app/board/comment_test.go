@@ -1,4 +1,4 @@
-package service
+package board
 
 import (
 	"context"
@@ -9,33 +9,13 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
 
-func newCommentService(t *testing.T) *Service {
+func newCommentService(t *testing.T) *boardFixture {
 	t.Helper()
 	svc := newBoardService(t)
 	if err := svc.DB.AutoMigrate(&model.IssueComment{}, &model.Attachment{}); err != nil {
 		t.Fatal(err)
 	}
-	svc.Config.DataDir = t.TempDir()
 	return svc
-}
-
-// newIssue seeds an issue directly. The rule that allocates a card's number
-// lives in the application layer now, and this test does not exercise it, so
-// the number is simply the next free one on the board.
-func newIssue(t *testing.T, svc *Service, boardID uint64, title string, status string) model.Issue {
-	t.Helper()
-	if status == "" {
-		status = model.IssueBacklog
-	}
-	var count int64
-	if err := svc.DB.Model(&model.Issue{}).Where("board_id = ?", boardID).Count(&count).Error; err != nil {
-		t.Fatal(err)
-	}
-	issue := model.Issue{BoardID: boardID, Number: uint64(count) + 1, Title: title, Status: status, Position: "a"}
-	if err := svc.DB.Create(&issue).Error; err != nil {
-		t.Fatal(err)
-	}
-	return issue
 }
 
 func TestCommentsReadBackInTheOrderTheyWereWritten(t *testing.T) {
@@ -151,7 +131,7 @@ func TestCommentBindsItsAttachmentsToTheIssue(t *testing.T) {
 	board := newBoard(t, svc, "ENG")
 	issue := newIssue(t, svc, board.ID, "login fails", "")
 
-	attachment, err := svc.SaveAttachment(context.Background(), bytesReader(pngBytes()), "shot.png", nil)
+	attachment, err := svc.Attachments.SaveAttachment(context.Background(), bytesReader(pngBytes()), "shot.png", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,15 +171,3 @@ func TestCountIssueCommentsGroupsByIssue(t *testing.T) {
 }
 
 func bytesReader(data []byte) *strings.Reader { return strings.NewReader(string(data)) }
-
-func itoa(n uint64) string {
-	if n == 0 {
-		return "0"
-	}
-	digits := ""
-	for n > 0 {
-		digits = string(rune('0'+n%10)) + digits
-		n /= 10
-	}
-	return digits
-}
