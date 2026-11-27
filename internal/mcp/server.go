@@ -379,6 +379,12 @@ func (c *RESTClient) Do(method string, path string, q url.Values, body interface
 
 func tools() []map[string]interface{} {
 	schema := func(props map[string]interface{}, required []string) map[string]interface{} {
+		if props == nil {
+			props = map[string]interface{}{}
+		}
+		if required == nil {
+			required = []string{}
+		}
 		return map[string]interface{}{"type": "object", "properties": props, "required": required}
 	}
 	intProp := map[string]string{"type": "integer"}
@@ -400,8 +406,8 @@ func tools() []map[string]interface{} {
 		{"name": "postdare_go.get_board", "description": "Get one board by id.", "inputSchema": schema(map[string]interface{}{"board_id": intProp}, []string{"board_id"})},
 		{"name": "postdare_go.list_board_issues", "description": "List a board's issues, optionally filtered. Columns are backlog, todo, in_progress, done, canceled; priorities are urgent, high, medium, low, none.", "inputSchema": schema(map[string]interface{}{"board_id": intProp, "status": strProp, "priority": strProp, "assignee_id": strProp, "q": strProp}, []string{"board_id"})},
 		{"name": "postdare_go.get_issue", "description": "Get one issue by id, including its board key and the deploy tasks linked to it.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp}, []string{"issue_id"})},
-		{"name": "postdare_go.create_issue", "description": "Create an issue on a board. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"board_id": intProp, "title": strProp, "description": strProp, "status": strProp, "priority": strProp, "assignee_id": intProp, "labels": map[string]string{"type": "array", "items": "string"}, "confirm": boolProp}, []string{"board_id", "title", "confirm"})},
-		{"name": "postdare_go.update_issue", "description": "Edit an issue in place; only the fields supplied are written. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp, "title": strProp, "description": strProp, "status": strProp, "priority": strProp, "assignee_id": intProp, "clear_assignee": boolProp, "labels": map[string]string{"type": "array", "items": "string"}, "confirm": boolProp}, []string{"issue_id", "confirm"})},
+		{"name": "postdare_go.create_issue", "description": "Create an issue on a board. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"board_id": intProp, "title": strProp, "description": strProp, "status": strProp, "priority": strProp, "assignee_id": intProp, "labels": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}}, "confirm": boolProp}, []string{"board_id", "title", "confirm"})},
+		{"name": "postdare_go.update_issue", "description": "Edit an issue in place; only the fields supplied are written. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp, "title": strProp, "description": strProp, "status": strProp, "priority": strProp, "assignee_id": intProp, "clear_assignee": boolProp, "labels": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}}, "confirm": boolProp}, []string{"issue_id", "confirm"})},
 		{"name": "postdare_go.list_issue_comments", "description": "List an issue's comment thread, oldest first. Bodies are markdown.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp}, []string{"issue_id"})},
 		{"name": "postdare_go.comment_on_issue", "description": "Post a markdown comment on an issue. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp, "body": strProp, "confirm": boolProp}, []string{"issue_id", "body", "confirm"})},
 		{"name": "postdare_go.move_issue", "description": "Move an issue to a column, optionally between two known neighbours. Requires backend mcp.allow_mutation_tools=true and confirm=true.", "inputSchema": schema(map[string]interface{}{"issue_id": intProp, "status": strProp, "after_id": intProp, "before_id": intProp, "confirm": boolProp}, []string{"issue_id", "confirm"})},
