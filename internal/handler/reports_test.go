@@ -93,7 +93,7 @@ func setupReportHandlerTest(t *testing.T) (*gorm.DB, *gin.Engine, model.Report) 
 	}
 	cfg := &config.Config{Server: config.ServerConfig{PublicURL: "https://go.postdare.com"}}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.GET("/public/reports/:report_id", h.GetPublicReport)
 	router.POST("/reports/:report_id/share", h.ShareReport)

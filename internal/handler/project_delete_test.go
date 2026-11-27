@@ -159,7 +159,7 @@ func setupDeleteProjectTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.DELETE("/projects/:project_id", h.DeleteProject)
 	return database, router

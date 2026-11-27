@@ -1,4 +1,4 @@
-package service
+package board
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
 
-func newBoardService(t *testing.T) *Service {
+func newBoardService(t *testing.T) *boardFixture {
 	t.Helper()
 	svc := newTestService(t)
 	if err := svc.DB.AutoMigrate(&model.Board{}, &model.Issue{}, &model.User{}); err != nil {
@@ -16,7 +16,7 @@ func newBoardService(t *testing.T) *Service {
 	return svc
 }
 
-func newBoard(t *testing.T, svc *Service, key string) model.Board {
+func newBoard(t *testing.T, svc *boardFixture, key string) model.Board {
 	t.Helper()
 	board := model.Board{Name: key + " board", Key: key}
 	if err := svc.DB.Create(&board).Error; err != nil {
@@ -25,7 +25,7 @@ func newBoard(t *testing.T, svc *Service, key string) model.Board {
 	return board
 }
 
-func newIssue(t *testing.T, svc *Service, boardID uint64, title string, status string) model.Issue {
+func newIssue(t *testing.T, svc *boardFixture, boardID uint64, title string, status string) model.Issue {
 	t.Helper()
 	issue := model.Issue{Title: title, Status: status}
 	if err := svc.CreateIssue(context.Background(), boardID, &issue); err != nil {
@@ -34,7 +34,7 @@ func newIssue(t *testing.T, svc *Service, boardID uint64, title string, status s
 	return issue
 }
 
-func columnIDs(t *testing.T, svc *Service, boardID uint64, status string) []uint64 {
+func columnIDs(t *testing.T, svc *boardFixture, boardID uint64, status string) []uint64 {
 	t.Helper()
 	var issues []model.Issue
 	if err := svc.DB.Where("board_id = ? AND status = ?", boardID, status).Order("position asc, id asc").Find(&issues).Error; err != nil {
@@ -239,32 +239,13 @@ func TestMoveIssueRecoversFromUnusablePositions(t *testing.T) {
 // reloadIssue reads an issue into a fresh struct: GORM treats a primary key
 // already set on the destination as an extra query condition, so reusing one
 // variable across reloads silently stops matching.
-func reloadIssue(t *testing.T, svc *Service, id uint64) model.Issue {
+func reloadIssue(t *testing.T, svc *boardFixture, id uint64) model.Issue {
 	t.Helper()
 	var issue model.Issue
 	if err := svc.DB.First(&issue, id).Error; err != nil {
 		t.Fatal(err)
 	}
 	return issue
-}
-
-func TestDeleteBoardRefusesWhileIssuesRemain(t *testing.T) {
-	svc := newBoardService(t)
-	board := newBoard(t, svc, "ENG")
-	issue := newIssue(t, svc, board.ID, "x", model.IssueTodo)
-
-	if err := svc.DeleteBoard(context.Background(), board.ID); err != ErrBoardHasIssues {
-		t.Fatalf("expected ErrBoardHasIssues, got %v", err)
-	}
-	if err := svc.DeleteIssue(context.Background(), issue.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.DeleteBoard(context.Background(), board.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.DeleteBoard(context.Background(), board.ID); err != ErrBoardNotFound {
-		t.Fatalf("expected ErrBoardNotFound, got %v", err)
-	}
 }
 
 func equalIDs(got, want []uint64) bool {

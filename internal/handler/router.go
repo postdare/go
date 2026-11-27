@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
@@ -15,11 +16,30 @@ import (
 )
 
 type Handler struct {
-	DB         *gorm.DB
-	Config     *config.Config
-	Service    *service.Service
+	DB      *gorm.DB
+	Config  *config.Config
+	Service *service.Service
+	// Board is the application layer for the board, issue and comment domain:
+	// the business rules and the queries, with no HTTP in them.
+	Board      *board.BoardService
 	Hub        *sse.Hub
 	AppVersion string
+}
+
+// New wires the HTTP layer over the application layers it needs.
+//
+// It is the one place that knows how the pieces fit together, so a caller --
+// the server, or a test -- never has to assemble the board application layer
+// by hand and get the attachments wired the wrong way round.
+func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.Hub, appVersion string) *Handler {
+	return &Handler{
+		DB:         database,
+		Config:     cfg,
+		Service:    svc,
+		Board:      board.New(database, hub, svc.Logger, svc),
+		Hub:        hub,
+		AppVersion: appVersion,
+	}
 }
 
 func RegisterRoutes(r *gin.Engine, h *Handler) {

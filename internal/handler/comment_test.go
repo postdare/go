@@ -38,7 +38,7 @@ func setupCommentTest(t *testing.T, as *actor) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := &Handler{DB: database, Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
+	h := New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "")
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		if as.userID != 0 {

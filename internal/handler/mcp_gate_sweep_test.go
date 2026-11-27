@@ -203,12 +203,7 @@ func setupMCPGateFixture(t *testing.T, allowMutations bool) *mcpGateFixture {
 
 	hub := sse.NewHub()
 	router := gin.New()
-	RegisterRoutes(router, &Handler{
-		DB:      database,
-		Config:  cfg,
-		Service: service.New(database, cfg, hub, zap.NewNop()),
-		Hub:     hub,
-	})
+	RegisterRoutes(router, New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, ""))
 	t.Cleanup(func() {
 		if sqlDB, err := database.DB(); err == nil {
 			_ = sqlDB.Close()

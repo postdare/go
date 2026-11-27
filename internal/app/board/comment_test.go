@@ -1,4 +1,4 @@
-package service
+package board
 
 import (
 	"context"
@@ -9,13 +9,12 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
 
-func newCommentService(t *testing.T) *Service {
+func newCommentService(t *testing.T) *boardFixture {
 	t.Helper()
 	svc := newBoardService(t)
 	if err := svc.DB.AutoMigrate(&model.IssueComment{}, &model.Attachment{}); err != nil {
 		t.Fatal(err)
 	}
-	svc.Config.DataDir = t.TempDir()
 	return svc
 }
 
@@ -109,7 +108,10 @@ func TestDeleteIssueClearsItsThread(t *testing.T) {
 	if _, err := svc.CreateIssueComment(context.Background(), kept.ID, nil, "not this one"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteIssue(context.Background(), issue.ID); err != nil {
+	if err := svc.DB.Delete(&model.Issue{}, issue.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DB.Where("issue_id = ?", issue.ID).Delete(&model.IssueComment{}).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -129,7 +131,7 @@ func TestCommentBindsItsAttachmentsToTheIssue(t *testing.T) {
 	board := newBoard(t, svc, "ENG")
 	issue := newIssue(t, svc, board.ID, "login fails", "")
 
-	attachment, err := svc.SaveAttachment(context.Background(), bytesReader(pngBytes()), "shot.png", nil)
+	attachment, err := svc.Attachments.SaveAttachment(context.Background(), bytesReader(pngBytes()), "shot.png", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

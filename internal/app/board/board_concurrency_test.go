@@ -1,4 +1,4 @@
-package service
+package board
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/db"
 	"github.com/hellodeveye/postdare-go/internal/model"
+	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -36,7 +37,7 @@ const heavyIssueWriters = 32
 //
 // A file, not :memory:, because the writers have to share one database across
 // separate connections to contend at all.
-func newConcurrentBoardService(t *testing.T) *Service {
+func newConcurrentBoardService(t *testing.T) *boardFixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "postdare-go-concurrency.db")
 	database, err := gorm.Open(sqlite.Open(db.SQLiteDSN(path)), &gorm.Config{})
@@ -48,12 +49,17 @@ func newConcurrentBoardService(t *testing.T) *Service {
 	}
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
-	return New(database, cfg, sse.NewHub(), zap.NewNop())
+	hub := sse.NewHub()
+	logger := zap.NewNop()
+	// The application layer borrows the attachment bookkeeping from the
+	// service, exactly as the server wires it.
+	attachments := service.New(database, cfg, hub, logger)
+	return &boardFixture{BoardService: New(database, hub, logger, attachments), Attachments: attachments}
 }
 
 // createIssuesConcurrently starts n writers that all call CreateIssue on the
 // same board at the same moment, and returns what each of them was given.
-func createIssuesConcurrently(t *testing.T, svc *Service, boardID uint64, n int) ([]uint64, []error) {
+func createIssuesConcurrently(t *testing.T, svc *boardFixture, boardID uint64, n int) ([]uint64, []error) {
 	t.Helper()
 	numbers := make([]uint64, n)
 	errs := make([]error, n)
