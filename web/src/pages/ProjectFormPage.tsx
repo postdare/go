@@ -7,6 +7,7 @@ import { createProject, getProject, updateProject } from "../api/postdareGo";
 import type { Project } from "../api/types";
 import { PageHeader } from "../components/PageHeader";
 import { ProjectFields } from "../components/ProjectFields";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { useAuthStore } from "../store/auth";
@@ -50,7 +51,7 @@ export function ProjectFormPage() {
       <Card>
         <CardContent>
           <ProjectFields value={value} onChange={setValue} />
-          {mutation.error ? <div className="mt-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{mutation.error.message}</div> : null}
+          {mutation.error ? <Alert className="mt-4">{mutation.error.message}</Alert> : null}
         </CardContent>
       </Card>
     </>

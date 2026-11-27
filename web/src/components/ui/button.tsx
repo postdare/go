@@ -17,6 +17,7 @@ export const buttonVariants = cva(
         danger: "bg-danger text-primary-ink hover:bg-danger/90"
       },
       size: {
+        xs: "h-7 px-2 text-xs",
         sm: "h-9 px-2.5 text-xs",
         md: "h-9 px-3",
         icon: "h-9 w-9 px-0"

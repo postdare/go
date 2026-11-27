@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 
 import { PWAInstall } from "./PWAInstall";
 import { Button } from "./ui/button";
+import { DialogOverlay } from "./ui/dialog";
 import { navItems } from "../lib/nav";
 import { cn } from "../lib/utils";
 import { useAuthStore } from "../store/auth";
@@ -21,7 +22,7 @@ export function AppMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
+        <DialogOverlay className="sheet-overlay backdrop-blur-[2px]" />
         <Dialog.Content className="sheet-content fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] outline-none shadow-2xl">
           <Dialog.Title className="sr-only">Postdare menu</Dialog.Title>
           <Dialog.Description className="sr-only">Application navigation, theme and account</Dialog.Description>

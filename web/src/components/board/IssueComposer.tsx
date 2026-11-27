@@ -9,7 +9,9 @@ import type { IssuePriority, IssueStatus } from "../../api/types";
 import { IssueDescriptionField } from "./IssueDescription";
 import { AssigneePicker, PriorityPicker, StatusPicker } from "./IssueProperties";
 import { LabelsEditor } from "./LabelsEditor";
+import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
+import { DialogOverlay } from "../ui/dialog";
 import { cn } from "../../lib/utils";
 import { useAuthStore } from "../../store/auth";
 
@@ -85,7 +87,7 @@ export function IssueComposer({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/50" />
+        <DialogOverlay className="z-30" />
         <Dialog.Content
           className={cn(
             "scrollbar-subtle fixed inset-x-0 bottom-0 z-40 flex max-h-[92dvh] flex-col rounded-t-xl border border-border bg-surface shadow-xl focus:outline-none sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:-translate-x-1/2 sm:rounded-xl",
@@ -161,7 +163,7 @@ export function IssueComposer({
             <LabelsEditor layout="pill" value={labels} suggestions={boardLabels.data?.data ?? []} onChange={setLabels} />
           </div>
 
-          {create.error ? <p className="shrink-0 px-4 pt-2 text-sm text-danger">{create.error.message}</p> : null}
+          {create.error ? <Alert className="shrink-0 px-4 pt-2">{create.error.message}</Alert> : null}
 
           <div className="mt-3 flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">
             <div className="flex items-center gap-3">

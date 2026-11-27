@@ -4,6 +4,8 @@ import { Check, User } from "lucide-react";
 
 import type { BoardUser, IssuePriority, IssueStatus } from "../../api/types";
 import { cn } from "../../lib/utils";
+import { InitialAvatar } from "../ui/avatar";
+import { menuContentClass, menuItemClass } from "../ui/menu";
 import {
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
@@ -28,12 +30,6 @@ const triggerClass = (layout: PropertyLayout, active: boolean) =>
     !active && "text-muted"
   );
 
-const menuClass =
-  "z-50 min-w-[200px] overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lg shadow-black/20";
-
-const itemClass =
-  "flex h-8 cursor-pointer select-none items-center gap-2 rounded px-2 text-sm text-ink outline-none data-[highlighted]:bg-surface-2";
-
 function Picker({
   layout,
   active,
@@ -49,7 +45,7 @@ function Picker({
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className={triggerClass(layout, active)}>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={menuClass} align="start" sideOffset={4}>
+        <DropdownMenu.Content className={menuContentClass} align="start" sideOffset={4}>
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -81,7 +77,7 @@ export function StatusPicker({
       {ISSUE_STATUSES.map((status) => {
         const StatusIcon = STATUS_ICON[status];
         return (
-          <DropdownMenu.Item key={status} className={itemClass} onSelect={() => onChange(status)}>
+          <DropdownMenu.Item key={status} className={menuItemClass} onSelect={() => onChange(status)}>
             <StatusIcon className={cn("h-3.5 w-3.5", STATUS_TEXT[status])} aria-hidden />
             <span className="flex-1">{STATUS_LABELS[status]}</span>
             {status === value ? <Check className="h-3.5 w-3.5 text-muted" aria-hidden /> : null}
@@ -116,7 +112,7 @@ export function PriorityPicker({
       {ISSUE_PRIORITIES.map((priority) => {
         const PriorityIcon = PRIORITY_ICON[priority];
         return (
-          <DropdownMenu.Item key={priority} className={itemClass} onSelect={() => onChange(priority)}>
+          <DropdownMenu.Item key={priority} className={menuItemClass} onSelect={() => onChange(priority)}>
             <PriorityIcon className={cn("h-3.5 w-3.5", PRIORITY_TEXT[priority])} aria-hidden />
             <span className="flex-1">{PRIORITY_LABELS[priority]}</span>
             {priority === value ? <Check className="h-3.5 w-3.5 text-muted" aria-hidden /> : null}
@@ -150,19 +146,14 @@ export function AssigneePicker({
         </>
       }
     >
-      <DropdownMenu.Item className={itemClass} onSelect={() => onChange(null)}>
+      <DropdownMenu.Item className={menuItemClass} onSelect={() => onChange(null)}>
         <User className="h-3.5 w-3.5 text-muted" aria-hidden />
         <span className="flex-1">Unassigned</span>
         {value === null ? <Check className="h-3.5 w-3.5 text-muted" aria-hidden /> : null}
       </DropdownMenu.Item>
       {users.map((user) => (
-        <DropdownMenu.Item key={user.id} className={itemClass} onSelect={() => onChange(user.id)}>
-          <span
-            aria-hidden
-            className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface-2 text-[9px] uppercase text-ink"
-          >
-            {user.username.slice(0, 1)}
-          </span>
+        <DropdownMenu.Item key={user.id} className={menuItemClass} onSelect={() => onChange(user.id)}>
+          <InitialAvatar name={user.username} />
           <span className="flex-1">{user.username}</span>
           {user.id === value ? <Check className="h-3.5 w-3.5 text-muted" aria-hidden /> : null}
         </DropdownMenu.Item>

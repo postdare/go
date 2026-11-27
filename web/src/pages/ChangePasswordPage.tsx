@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { changePassword } from "../api/postdareGo";
 import { PageHeader } from "../components/PageHeader";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -70,8 +71,8 @@ export function ChangePasswordPage() {
                 <span className="text-xs font-medium text-muted">Confirm new password</span>
                 <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" />
               </label>
-              {error ? <div className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div> : null}
-              {saved ? <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">Password updated</div> : null}
+              {error ? <Alert>{error}</Alert> : null}
+              {saved ? <Alert tone="success">Password updated</Alert> : null}
               <Button variant="primary" disabled={loading}>
                 {loading ? "Updating" : "Update password"}
               </Button>

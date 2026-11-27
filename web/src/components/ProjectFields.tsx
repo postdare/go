@@ -2,7 +2,9 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, HelpCircle, Plus, Trash2 } from "lucide-react";
 
 import type { OutboundWebhookTemplate, Project, ProjectStage, ProjectStageRunWhen, ProjectStageType } from "../api/types";
+import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Select } from "./ui/select";
 import { Textarea } from "./ui/textarea";
 
 const defaultMessageTemplate = `Postdare Go {{ .Scene }}
@@ -53,14 +55,13 @@ export function ProjectFields({ value, onChange }: Props) {
         <Input value={value.project_key ?? ""} onChange={(e) => set("project_key", e.target.value)} />
       </Field>
       <Field label="Git provider">
-        <select
-          className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
+        <Select
           value={value.git_provider ?? "gitee"}
           onChange={(e) => set("git_provider", e.target.value)}
         >
           <option value="gitee">Gitee</option>
           <option value="github">GitHub</option>
-        </select>
+        </Select>
       </Field>
       <Field label="Branch">
         <Input value={value.branch ?? "main"} onChange={(e) => set("branch", e.target.value)} />
@@ -151,17 +152,15 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                     onChange={(e) => update(index, { name: e.target.value })}
                   />
                   <div className="grid gap-2 md:grid-cols-2">
-                    <select
-                      className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
+                    <Select
                       value={stage.type}
                       onChange={(e) => setType(index, e.target.value as ProjectStageType)}
                     >
                       <option value="command">Command</option>
                       <option value="health_check">Health check</option>
                       <option value="outbound_webhook">Outbound webhook</option>
-                    </select>
-                    <select
-                      className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
+                    </Select>
+                    <Select
                       value={stage.run_when ?? ""}
                       onChange={(e) => update(index, { run_when: (e.target.value || undefined) as ProjectStageRunWhen | undefined })}
                     >
@@ -169,7 +168,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                       <option value="success">On success</option>
                       <option value="failed">On failed</option>
                       <option value="always">Always</option>
-                    </select>
+                    </Select>
                   </div>
                   {stage.type === "command" ? (
                     <div className="grid gap-2">
@@ -226,8 +225,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                         value={stage.config?.url ?? ""}
                         onChange={(e) => updateConfig(index, { url: e.target.value })}
                       />
-                      <select
-                        className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
+                      <Select
                         value={stage.config?.template ?? "dingtalk_text"}
                         onChange={(e) => updateConfig(index, { template: e.target.value as OutboundWebhookTemplate })}
                       >
@@ -236,7 +234,7 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                         <option value="feishu_text">Feishu text</option>
                         <option value="feishu_report_card">Feishu report card</option>
                         <option value="generic_json">Generic JSON</option>
-                      </select>
+                      </Select>
                       <div className="relative">
                         <Textarea
                           className="min-h-[80px] w-full"
@@ -286,15 +284,38 @@ function StageEditor({ stages, onChange }: { stages: ProjectStage[]; onChange: (
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
-                  <IconButton label="Move up" disabled={index === 0} onClick={() => move(index, -1)}>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    aria-label="Move up"
+                    title="Move up"
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                    className="h-7 w-7 px-0 text-muted hover:bg-muted/10"
+                  >
                     <ArrowUp className="h-3.5 w-3.5" />
-                  </IconButton>
-                  <IconButton label="Move down" disabled={index === stages.length - 1} onClick={() => move(index, 1)}>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    aria-label="Move down"
+                    title="Move down"
+                    disabled={index === stages.length - 1}
+                    onClick={() => move(index, 1)}
+                    className="h-7 w-7 px-0 text-muted hover:bg-muted/10"
+                  >
                     <ArrowDown className="h-3.5 w-3.5" />
-                  </IconButton>
-                  <IconButton label="Remove stage" onClick={() => remove(index)}>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    aria-label="Remove stage"
+                    title="Remove stage"
+                    onClick={() => remove(index)}
+                    className="h-7 w-7 px-0 text-muted hover:bg-muted/10"
+                  >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </IconButton>
+                  </Button>
                 </div>
               </div>
             </li>
@@ -320,31 +341,6 @@ function newStage(type: ProjectStageType): ProjectStage {
     };
   }
   return { name: "", type: "command", enabled: true, config: { command: "" } };
-}
-
-function IconButton({
-  children,
-  label,
-  onClick,
-  disabled
-}: {
-  children: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-muted hover:bg-muted/10 disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      {children}
-    </button>
-  );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

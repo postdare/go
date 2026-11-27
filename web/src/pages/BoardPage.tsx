@@ -24,6 +24,7 @@ import { IssueComposer } from "../components/board/IssueComposer";
 import { IssueDragPreview, SortableIssueCard } from "../components/board/IssueCard";
 import { ISSUE_STATUSES, STATUS_DOT, STATUS_LABELS, isIssueStatus } from "../components/board/boardMeta";
 import { PageHeader } from "../components/PageHeader";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { cn } from "../lib/utils";
@@ -260,9 +261,9 @@ export function BoardPage() {
       </Link>
 
       {issues.isError ? (
-        <p className="shrink-0 rounded-md border border-danger/35 bg-danger/10 p-3 text-sm text-danger">
+        <Alert className="shrink-0 p-3">
           Could not load this board's issues.
-        </p>
+        </Alert>
       ) : null}
 
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>

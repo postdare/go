@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Plus, Tag, X } from "lucide-react";
 
 import { cn } from "../../lib/utils";
+import { menuContentClass, menuItemClass } from "../ui/menu";
 
 /** Labels are free text, so there is no stored colour to read. The dot colour is
  *  derived from the name instead: the same label is always the same colour, on
@@ -82,11 +83,7 @@ function AddLabelMenu({
     <DropdownMenu.Root onOpenChange={(open) => (open ? setQuery("") : undefined)}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="z-50 w-56 overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lg shadow-black/20"
-          align="start"
-          sideOffset={4}
-        >
+        <DropdownMenu.Content className={cn(menuContentClass, "w-56")} align="start" sideOffset={4}>
           <div className="p-1" onKeyDown={(event) => event.stopPropagation()}>
             <input
               autoFocus
@@ -107,7 +104,7 @@ function AddLabelMenu({
             {matches.map((label) => (
               <DropdownMenu.Item
                 key={label}
-                className="flex h-8 cursor-pointer select-none items-center gap-2 rounded px-2 text-sm text-ink outline-none data-[highlighted]:bg-surface-2"
+                className={menuItemClass}
                 onSelect={(event) => {
                   event.preventDefault();
                   add(label);
@@ -119,7 +116,7 @@ function AddLabelMenu({
             ))}
             {canCreate ? (
               <DropdownMenu.Item
-                className="flex h-8 cursor-pointer select-none items-center gap-2 rounded px-2 text-sm text-ink outline-none data-[highlighted]:bg-surface-2"
+                className={menuItemClass}
                 onSelect={(event) => {
                   event.preventDefault();
                   add(query);

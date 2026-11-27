@@ -14,6 +14,8 @@ import { IssueMarkdown } from "./IssueMarkdown";
 import { cn, formatTimeAgo } from "../../lib/utils";
 import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
+import { InitialAvatar } from "../ui/avatar";
+import { Button } from "../ui/button";
 
 /** The same lazily-loaded editor the description uses: one chunk, fetched the
  *  first time either field needs it. */
@@ -104,12 +106,7 @@ function CommentRow({ comment, onChanged }: { comment: IssueComment; onChanged: 
 
   return (
     <article className="group flex gap-3">
-      <span
-        aria-hidden
-        className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[10px] uppercase text-ink"
-      >
-        {author.slice(0, 1)}
-      </span>
+      <InitialAvatar name={author} size="md" className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[11px] text-muted">
           <span className="font-medium text-ink">{author}</span>
@@ -168,19 +165,17 @@ function RowAction({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="xs"
       title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={cn(
-        "rounded p-1 text-muted transition-colors hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/65 disabled:opacity-45",
-        className
-      )}
+      className={cn("h-auto w-auto rounded p-1 focus-visible:opacity-100", className)}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

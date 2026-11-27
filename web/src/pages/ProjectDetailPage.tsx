@@ -7,6 +7,7 @@ import { deleteProject, getAppLog, getProject, listDeployTasks, triggerDeploy, t
 import { streamURL } from "../api/client";
 import { LogViewer } from "../components/LogViewer";
 import { PageHeader } from "../components/PageHeader";
+import { Alert } from "../components/ui/alert";
 import { Badge, statusTone } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -228,7 +229,7 @@ function ProjectDangerZone({
         <div className="mt-3 text-xs text-muted">
           Project key: <span className="font-mono text-ink">{projectKey}</span>
         </div>
-        {error ? <div className="mt-3 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div> : null}
+        {error ? <Alert className="mt-3">{error}</Alert> : null}
       </CardContent>
     </Card>
   );

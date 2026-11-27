@@ -4,6 +4,7 @@ import { GitBranch, MessageSquare } from "lucide-react";
 
 import type { Issue } from "../../api/types";
 import { cn } from "../../lib/utils";
+import { InitialAvatar } from "../ui/avatar";
 import { IssueContextMenu } from "./IssueContextMenu";
 import { LabelChip } from "./LabelsEditor";
 import { PRIORITY_ICON, PRIORITY_LABELS, PRIORITY_TEXT } from "./boardMeta";
@@ -51,12 +52,7 @@ export function IssueCardBody({ issue, dragging }: { issue: Issue; dragging?: bo
         <span className="inline-flex min-w-0 items-center gap-1">
           {issue.assignee_name ? (
             <>
-              <span
-                aria-hidden
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[9px] uppercase text-ink"
-              >
-                {issue.assignee_name.slice(0, 1)}
-              </span>
+              <InitialAvatar name={issue.assignee_name} />
               <span className="truncate">{issue.assignee_name}</span>
             </>
           ) : (

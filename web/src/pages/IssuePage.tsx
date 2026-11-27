@@ -11,6 +11,7 @@ import { isIssueStatus } from "../components/board/boardMeta";
 import { AssigneePicker, PriorityPicker, StatusPicker } from "../components/board/IssueProperties";
 import { LabelsEditor } from "../components/board/LabelsEditor";
 import { PageHeader } from "../components/PageHeader";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -295,10 +296,10 @@ function IssueForm({
               />
             </div>
             {create.error ? (
-              <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{create.error.message}</p>
+              <Alert>{create.error.message}</Alert>
             ) : null}
             {remove.error ? (
-              <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{remove.error.message}</p>
+              <Alert>{remove.error.message}</Alert>
             ) : null}
 
             {/* The thread lives under the description, inside the same card:

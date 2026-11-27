@@ -10,6 +10,7 @@ import { cn } from "../../lib/utils";
 import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
 import { DeleteIssueDialog } from "./DeleteIssueDialog";
+import { menuContentClass, menuItemClass, menuSeparatorClass, menuSubTriggerClass } from "../ui/menu";
 import {
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
@@ -20,14 +21,6 @@ import {
   STATUS_LABELS,
   STATUS_TEXT
 } from "./boardMeta";
-
-const contentClass =
-  "z-50 min-w-[196px] overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lg shadow-black/20";
-
-const itemClass =
-  "flex h-8 cursor-pointer select-none items-center gap-2 rounded px-2 text-sm text-ink outline-none data-[highlighted]:bg-surface-2 data-[disabled]:opacity-45";
-
-const subTriggerClass = cn(itemClass, "data-[state=open]:bg-surface-2");
 
 /** An issue's address. The route is keyed by id, so the link survives a rename
  *  of the issue or its board -- which is what makes it safe to paste into a
@@ -48,13 +41,13 @@ async function copy(value: string, confirmation: string) {
 function Submenu({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
   return (
     <ContextMenu.Sub>
-      <ContextMenu.SubTrigger className={subTriggerClass}>
+      <ContextMenu.SubTrigger className={menuSubTriggerClass()}>
         {icon}
         {label}
         <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted" aria-hidden />
       </ContextMenu.SubTrigger>
       <ContextMenu.Portal>
-        <ContextMenu.SubContent className={contentClass} collisionPadding={8}>
+        <ContextMenu.SubContent className={menuContentClass} collisionPadding={8}>
           {children}
         </ContextMenu.SubContent>
       </ContextMenu.Portal>
@@ -107,7 +100,7 @@ export function IssueContextMenu({ issue, children }: { issue: Issue; children: 
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className={contentClass} collisionPadding={8}>
+          <ContextMenu.Content className={menuContentClass} collisionPadding={8}>
             <Submenu
               label="Status"
               icon={<StatusIcon className={cn("h-3.5 w-3.5", STATUS_TEXT[issue.status])} aria-hidden />}
@@ -117,7 +110,7 @@ export function IssueContextMenu({ issue, children }: { issue: Issue; children: 
                 return (
                   <ContextMenu.Item
                     key={status}
-                    className={itemClass}
+                    className={menuItemClass}
                     disabled={status === issue.status}
                     onSelect={() => edit.mutate({ status })}
                   >
@@ -138,7 +131,7 @@ export function IssueContextMenu({ issue, children }: { issue: Issue; children: 
                 return (
                   <ContextMenu.Item
                     key={priority}
-                    className={itemClass}
+                    className={menuItemClass}
                     disabled={priority === issue.priority}
                     onSelect={() => edit.mutate({ priority })}
                   >
@@ -152,26 +145,26 @@ export function IssueContextMenu({ issue, children }: { issue: Issue; children: 
 
             <Submenu label="Copy" icon={<Copy className="h-3.5 w-3.5 text-muted" aria-hidden />}>
               <ContextMenu.Item
-                className={itemClass}
+                className={menuItemClass}
                 onSelect={() => void copy(issue.identifier, `Copied ${issue.identifier}`)}
               >
                 <Hash className="h-3.5 w-3.5 text-muted" aria-hidden />
                 Copy ID
               </ContextMenu.Item>
-              <ContextMenu.Item className={itemClass} onSelect={() => void copy(issueURL(issue), "Copied issue URL")}>
+              <ContextMenu.Item className={menuItemClass} onSelect={() => void copy(issueURL(issue), "Copied issue URL")}>
                 <Link2 className="h-3.5 w-3.5 text-muted" aria-hidden />
                 Copy URL
               </ContextMenu.Item>
-              <ContextMenu.Item className={itemClass} onSelect={() => void copy(issue.title, "Copied title")}>
+              <ContextMenu.Item className={menuItemClass} onSelect={() => void copy(issue.title, "Copied title")}>
                 <Type className="h-3.5 w-3.5 text-muted" aria-hidden />
                 Copy title
               </ContextMenu.Item>
             </Submenu>
 
-            <ContextMenu.Separator className="my-1 h-px bg-border" />
+            <ContextMenu.Separator className={menuSeparatorClass} />
 
             <ContextMenu.Item
-              className={cn(itemClass, "text-danger data-[highlighted]:bg-danger/15")}
+              className={cn(menuItemClass, "text-danger data-[highlighted]:bg-danger/15")}
               // Opening the dialog in this same commit makes Radix register the
               // dialog's layer while the menu is still holding the body at
               // `pointer-events: none`, so the dialog captures that as the value

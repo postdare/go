@@ -3,6 +3,7 @@ import { GitBranch } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { login } from "../api/postdareGo";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -56,7 +57,7 @@ export function LoginPage() {
                 <span className="text-xs font-medium text-muted">Password</span>
                 <Input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" />
               </label>
-              {error ? <div className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div> : null}
+              {error ? <Alert>{error}</Alert> : null}
               <Button variant="primary" disabled={loading}>
                 {loading ? "Signing in" : "Sign in"}
               </Button>

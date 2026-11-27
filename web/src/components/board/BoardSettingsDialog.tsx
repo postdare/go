@@ -6,8 +6,11 @@ import { listProjects, updateBoard } from "../../api/postdareGo";
 import type { Board } from "../../api/types";
 import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
+import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
+import { DialogShell } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { Select } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 
 /** Edits the parts of a board that are safe to change afterwards: its name, what
@@ -50,76 +53,75 @@ export function BoardSettingsDialog({ board, open, onClose }: { board: Board; op
   });
 
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(480px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-4 shadow-xl focus:outline-none">
-          <Dialog.Title className="text-sm font-semibold text-ink">Board settings</Dialog.Title>
-          <div className="mt-3 space-y-3">
-            <div>
-              <label className="text-xs font-medium text-muted" htmlFor="board-settings-name">
-                Name
-              </label>
-              <Input
-                id="board-settings-name"
-                className="mt-1"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted" htmlFor="board-settings-project">
-                Deploy project
-              </label>
-              <select
-                id="board-settings-project"
-                className="mt-1 h-9 w-full rounded-lg border border-border bg-background px-2 text-sm text-ink outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
-                value={projectID}
-                onChange={(event) => setProjectID(event.target.value)}
-              >
-                <option value="">Not linked</option>
-                {(projects.data?.data ?? []).map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted" htmlFor="board-settings-description">
-                Description
-              </label>
-              <Textarea
-                id="board-settings-description"
-                className="mt-1"
-                value={description}
-                placeholder="What this board tracks."
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </div>
-            <p className="text-xs text-muted">
-              Key <span className="font-mono text-ink">{board.key}</span> is fixed: it names every issue on this board,
-              including the ones already quoted in commits.
-            </p>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <Dialog.Close asChild>
-              <Button variant="ghost" size="sm">
-                Cancel
-              </Button>
-            </Dialog.Close>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={save.isPending || name.trim() === ""}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? "Saving…" : "Save"}
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      title="Board settings"
+      width={480}
+      footer={
+        <>
+          <Dialog.Close asChild>
+            <Button variant="ghost" size="sm">
+              Cancel
             </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </Dialog.Close>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={save.isPending || name.trim() === ""}
+            onClick={() => save.mutate()}
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </>
+      }
+    >
+      <div>
+        <label className="text-xs font-medium text-muted" htmlFor="board-settings-name">
+          Name
+        </label>
+        <Input
+          id="board-settings-name"
+          className="mt-1"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </div>
+      <div>
+        <label className="text-xs font-medium text-muted" htmlFor="board-settings-project">
+          Deploy project
+        </label>
+        <Select
+          id="board-settings-project"
+          className="mt-1"
+          value={projectID}
+          onChange={(event) => setProjectID(event.target.value)}
+        >
+          <option value="">Not linked</option>
+          {(projects.data?.data ?? []).map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div>
+        <label className="text-xs font-medium text-muted" htmlFor="board-settings-description">
+          Description
+        </label>
+        <Textarea
+          id="board-settings-description"
+          className="mt-1"
+          value={description}
+          placeholder="What this board tracks."
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </div>
+      <p className="text-xs text-muted">
+        Key <span className="font-mono text-ink">{board.key}</span> is fixed: it names every issue on this board,
+        including the ones already quoted in commits.
+      </p>
+      {error ? <Alert>{error}</Alert> : null}
+    </DialogShell>
   );
 }

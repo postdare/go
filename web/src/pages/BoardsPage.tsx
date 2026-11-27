@@ -6,9 +6,11 @@ import { KanbanSquare, Plus } from "lucide-react";
 import { createBoard, listBoards, listProjects } from "../api/postdareGo";
 import { PageHeader } from "../components/PageHeader";
 import { ISSUE_STATUSES, STATUS_LABELS } from "../components/board/boardMeta";
+import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
+import { Select } from "../components/ui/select";
 import { Textarea } from "../components/ui/textarea";
 import { cn } from "../lib/utils";
 import { useAuthStore } from "../store/auth";
@@ -146,9 +148,9 @@ export function BoardsPage() {
               <label className="text-xs font-medium text-muted" htmlFor="board-project">
                 Deploy project
               </label>
-              <select
+              <Select
                 id="board-project"
-                className="mt-1 h-9 w-full rounded-lg border border-border bg-background px-2 text-sm text-ink outline-none transition-colors focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/65"
+                className="mt-1"
                 value={projectID}
                 onChange={(event) => setProjectID(event.target.value)}
               >
@@ -158,7 +160,7 @@ export function BoardsPage() {
                     {project.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div>
               <label className="text-xs font-medium text-muted" htmlFor="board-description">
@@ -172,7 +174,7 @@ export function BoardsPage() {
                 onChange={(event) => setDescription(event.target.value)}
               />
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <Alert>{error}</Alert> : null}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setCreating(false)}>
                 Cancel
