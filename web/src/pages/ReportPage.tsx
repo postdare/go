@@ -4,7 +4,7 @@ import { AlertTriangle, FileSearch, GitCommitHorizontal } from "lucide-react";
 import { useParams } from "react-router-dom";
 
 import { getPublicReport, getReport } from "../api/postdareGo";
-import { Badge } from "../components/ui/badge";
+import { Badge, statusTone } from "../components/ui/badge";
 import { Toaster } from "../components/ui/toast";
 import { ReportBody, reportTypeLabel } from "../components/ReportView";
 import { shortCommit } from "../lib/utils";
@@ -87,7 +87,7 @@ export function ReportPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-xl font-semibold tracking-[-0.02em]">{data.project_name || reportTypeLabel(data.type)}</h1>
-                <Badge tone={data.status === "success" ? "success" : data.status === "failed" ? "failed" : "canceled"}>{data.status}</Badge>
+                <Badge tone={statusTone(data.status)}>{data.status}</Badge>
               </div>
               <p className="mt-1 text-sm text-muted">{reportTypeLabel(data.type)}</p>
             </div>
