@@ -1,8 +1,6 @@
-import { mockResponse } from "./mock";
 import { useAuthStore } from "../store/auth";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
-const MOCKS_ENABLED = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCKS === "true";
 
 export class APIError extends Error {
   status: number;
@@ -50,26 +48,16 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, token?
   if (bearer) {
     headers.set("Authorization", `Bearer ${bearer}`);
   }
-  try {
-    const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const message = json?.error?.message ?? `Request failed with ${res.status}`;
-      if (res.status === 401) {
-        redirectToLoginOnUnauthorized();
-      }
-      throw new APIError(res.status, message);
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = json?.error?.message ?? `Request failed with ${res.status}`;
+    if (res.status === 401) {
+      redirectToLoginOnUnauthorized();
     }
-    return json as T;
-  } catch (error) {
-    if (error instanceof APIError) throw error;
-    // Only a network failure reaches the mock. An HTTP error is the server's
-    // answer and is never papered over.
-    if (MOCKS_ENABLED) {
-      return mockResponse(path, init) as T;
-    }
-    throw error;
+    throw new APIError(res.status, message);
   }
+  return json as T;
 }
 
 export function withQuery(path: string, params: Record<string, string | number | undefined>) {
