@@ -256,45 +256,95 @@ DELETE 在项目还有 `pending`/`running` 任务时返回 `409`；物理的部�
 
 ## 错误码
 
+本表由 `scripts/gen-error-codes.py` 从 `internal/apierr` 生成：码与 HTTP 状态
+都来自代码，含义是人工写的。改了错误码就重跑一次脚本，别手改这张表。
+
 | 码 | HTTP | 含义与处理 |
 | --- | --- | --- |
-| `UNAUTHORIZED` | 401 | 缺失或非法 bearer；JWT 过期后重新登录 |
-| `PASSWORD_CHANGE_REQUIRED` | 403 | 先改密码 |
-| `MCP_MUTATION_DISABLED` | 403 | MCP token 的写操作被闸门挡下（`mcp.allow_mutation_tools=false`） |
+| `ASSIGNEE_NOT_FOUND` | 422 | `assignee_id` 对应的用户不存在 |
 | `CONFIRM_REQUIRED` | 422 | MCP token 的写操作缺确认（请求体 `confirm: true` 或 `?confirm=true`） |
-| `MCP_TOKEN_REQUIRED` | 403 | `/mcp` 端点不收用户 JWT |
-| `PROJECT_NOT_FOUND` | 404 | id 不存在 |
-| `INVALID_PROJECT` | 400/422 | 请求体不合法或字段校验失败，看 `message` |
-| `PROJECT_DEPLOY_RUNNING` | 409 | 该项目已有 pending/running 任务 |
-| `PROJECT_HAS_ACTIVE_TASK` | 409 | 有活动任务时不允许删项目 |
-| `ROLLBACK_CMD_REQUIRED` | 422 | 项目 `rollback_cmd` 为空 |
-| `DEPLOY_TASK_NOT_CANCELABLE` | 409 | 任务已到终态 |
-| `SERVICE_SHUTTING_DOWN` | 503 | 服务正在停机 |
+| `INVALID_APP_LOG_PATH` | 422 | `app_log_path` 不是绝对路径，或解析软链后不在 `app_dir` 之内 |
+| `INVALID_CREDENTIALS` | 401 | 用户名或密码不对（登录与改密的旧密码都走这里） |
+| `INVALID_ID` | 400 | 路径参数 id 不是正整数 |
+| `INVALID_PASSWORD` | 400 | 新密码少于 8 位 |
+| `INVALID_PAYLOAD` | 400 | 请求体不是合法 JSON，或缺少必填字段 |
+| `INVALID_PROJECT` | 400/422 | 请求体不合法（400）或字段校验失败（422），看 `message` |
+| `INVALID_REQUEST` | 400 | 登录或改密的请求体不合法 |
+| `INVALID_SETTINGS` | 400 | 设置请求体不是 `map[string]string` |
+| `NOT_FOUND` | 404 | 命中了 `/api/v1` 下的未知路径 |
+| `UNAUTHORIZED` | 401 | 缺失或非法 bearer；JWT 过期后重新登录 |
 | `APP_LOG_NOT_CONFIGURED` | 422 | 项目未配 `app_log_path` |
-| `APP_LOG_NOT_FOUND` / `LOG_NOT_FOUND` | 404 | 路径越界、文件不存在或无读权限 |
-| `SETTING_READ_ONLY` | 422 | 该配置项只能改 config.yaml 并重启 |
-| `REPORT_NOT_FOUND` | 404 | 报告不存在，或分享 token 不匹配 |
-| `BOARD_NOT_FOUND` | 404 | 看板 id 不存在 |
-| `BOARD_NAME_REQUIRED` | 422 | `name` 为空 |
+| `APP_LOG_NOT_FOUND` | 404 | 应用日志不存在，或路径越界、无读权限 |
+| `APP_LOG_STREAM_FAILED` | 500 | 应用日志的 SSE 流启动失败 |
+| `ATTACHMENT_EMPTY` | 422 | 上传的文件是空的 |
+| `ATTACHMENT_MISSING` | 400 | 没带 `file` 字段 |
+| `ATTACHMENT_NOT_FOUND` | 404 | 附件不存在，或文件已被清理 |
+| `ATTACHMENT_TOO_LARGE` | 413 | 超过 10 MiB |
+| `ATTACHMENT_TYPE_UNSUPPORTED` | 415 | 不是 png/jpeg/gif/webp（含 SVG） |
+| `ATTACHMENT_UPLOAD_FAILED` | 500 | 附件落盘失败 |
+| `BOARD_DELETE_FAILED` | 500 | 删除看板失败 |
+| `BOARD_HAS_ISSUES` | 409 | 看板下还有 issue，先删或移走 |
 | `BOARD_KEY_INVALID` | 422 | `key` 不是 2-10 位、字母开头 |
 | `BOARD_KEY_TAKEN` | 409 | `key` 已被占用 |
-| `BOARD_HAS_ISSUES` | 409 | 看板下还有 issue，先删或移走 |
-| `ISSUE_NOT_FOUND` | 404 | issue id 不存在 |
-| `ISSUE_TITLE_REQUIRED` | 422 | `title` 为空 |
-| `ISSUE_STATUS_INVALID` | 422 | `status` 不在允许集合里，`details.allowed` 给了全集 |
-| `ISSUE_PRIORITY_INVALID` | 422 | `priority` 不在允许集合里 |
-| `PROJECT_NOT_FOUND` | 422 | 看板关联的 `project_id` 不存在（与项目接口的 404 不同） |
-| `ASSIGNEE_NOT_FOUND` | 422 | `assignee_id` 对应用户不存在 |
-| `COMMENT_NOT_FOUND` | 404 | 评论 id 不存在 |
-| `COMMENT_FORBIDDEN` | 403 | 只有作者本人或管理员能改/删这条评论 |
+| `BOARD_LIST_FAILED` | 500 | 读看板列表失败 |
+| `BOARD_NAME_REQUIRED` | 422 | `name` 为空 |
+| `BOARD_NOT_FOUND` | 404 | 看板 id 不存在 |
+| `BOARD_UPDATE_FAILED` | 500 | 写看板失败 |
 | `COMMENT_BODY_REQUIRED` | 422 | 评论正文 trim 后为空 |
+| `COMMENT_FORBIDDEN` | 403 | 只有作者本人或管理员能改/删这条评论 |
+| `COMMENT_LIST_FAILED` | 500 | 读评论失败 |
+| `COMMENT_NOT_FOUND` | 404 | 评论 id 不存在 |
 | `COMMENT_TOO_LONG` | 422 | 评论正文超过 20000 字符（`details.max_length`） |
+| `COMMENT_WRITE_FAILED` | 500 | 写评论失败 |
+| `DEPLOY_TASK_CREATE_FAILED` | 500 | 建部署任务失败 |
+| `DEPLOY_TASK_LIST_FAILED` | 500 | 读部署任务列表失败 |
+| `DEPLOY_TASK_NOT_CANCELABLE` | 409 | 任务已到终态 |
 | `DEPLOY_TASK_NOT_FOUND` | 404 | 部署任务 id 不存在 |
-| `ATTACHMENT_MISSING` | 400 | 没带 `file` 字段 |
-| `ATTACHMENT_TYPE_UNSUPPORTED` | 415 | 不是 png/jpeg/gif/webp（含 SVG） |
-| `ATTACHMENT_EMPTY` | 422 | 文件是空的 |
-| `ATTACHMENT_TOO_LARGE` | 413 | 超过 10 MiB |
-| `ATTACHMENT_NOT_FOUND` | 404 | 附件不存在，或文件已被清理 |
+| `ISSUE_LIST_FAILED` | 500 | 读 issue 列表失败 |
+| `ISSUE_NOT_FOUND` | 404 | issue id 不存在 |
+| `ISSUE_PRIORITY_INVALID` | 422 | `priority` 不在允许集合里，`details.allowed` 给了全集 |
+| `ISSUE_STATUS_INVALID` | 422 | `status` 不在允许集合里，`details.allowed` 给了全集 |
+| `ISSUE_TITLE_REQUIRED` | 422 | `title` 为空 |
+| `ISSUE_UPDATE_FAILED` | 500 | 写 issue 失败 |
+| `ISSUE_WRITE_FAILED` | 500 | 建 issue 失败 |
+| `LABEL_LIST_FAILED` | 500 | 读标签失败 |
+| `LOG_NOT_FOUND` | 404 | 部署日志不存在或读不到 |
+| `MCP_ACCEPT_UNSUPPORTED` | 406 | `Accept` 头没有允许 `application/json` |
+| `MCP_BODY_TOO_LARGE` | 413 | 请求体超过 4 MiB |
+| `MCP_BODY_UNREADABLE` | 400 | 请求体读不出来 |
+| `MCP_METHOD_NOT_ALLOWED` | 405 | `/mcp` 只支持 POST |
+| `MCP_MUTATION_DISABLED` | 403 | MCP token 的写操作被闸门挡下（`mcp.allow_mutation_tools=false`） |
+| `MCP_ORIGIN_REJECTED` | 403 | `Origin` 不在 `server.cors_origins` / `server.public_url` 里 |
+| `MCP_PROTOCOL_VERSION_UNSUPPORTED` | 400 | `MCP-Protocol-Version` 不受支持 |
+| `MCP_TOKEN_REQUIRED` | 403 | `/mcp` 端点只收 MCP token，不收用户 JWT |
+| `PASSWORD_CHANGE_REQUIRED` | 403 | 先改密码 |
+| `PASSWORD_UPDATE_FAILED` | 500 | 写密码失败 |
+| `PROJECT_CREATE_FAILED` | 409 | 建项目失败（唯一键冲突等） |
+| `PROJECT_DELETE_FAILED` | 500 | 删项目失败 |
+| `PROJECT_DEPLOY_RUNNING` | 409 | 该项目已有 pending/running 任务 |
+| `PROJECT_HAS_ACTIVE_TASK` | 409 | 有活动任务时不允许删项目 |
+| `PROJECT_LIST_FAILED` | 500 | 读项目列表失败 |
+| `PROJECT_NOT_FOUND` | 404/422 | 项目 id 不存在（404）；看板关联的 `project_id` 不存在（422） |
+| `PROJECT_UPDATE_FAILED` | 409 | 写项目失败 |
+| `RECENT_TASKS_FAILED` | 500 | 读最近任务失败 |
+| `REPORT_LIST_FAILED` | 500 | 读报告列表失败 |
+| `REPORT_LOAD_FAILED` | 500 | 读报告详情失败 |
+| `REPORT_NOT_FOUND` | 404 | 报告不存在，或分享 token 不匹配 |
+| `REPORT_SHARE_FAILED` | 500 | 生成或轮换分享 token 失败 |
+| `REPORT_SHARE_REVOKE_FAILED` | 500 | 撤销分享失败 |
+| `REPORT_TOKEN_REQUIRED` | 401 | 公开报告缺 `X-Report-Token` |
+| `ROLLBACK_CMD_REQUIRED` | 422 | 项目 `rollback_cmd` 为空 |
+| `SERVICE_SHUTTING_DOWN` | 503 | 服务正在停机 |
+| `SETTING_READ_ONLY` | 422 | 该配置项只能改 config.yaml 并重启 |
+| `SETTING_UPDATE_FAILED` | 500 | 写设置失败 |
+| `STAGE_LIST_FAILED` | 500 | 读阶段列表失败 |
+| `TASK_CANCEL_FAILED` | 500 | 取消任务失败 |
+| `TOKEN_CREATE_FAILED` | 500 | 签发 JWT 失败 |
+| `USER_LIST_FAILED` | 500 | 读用户列表失败 |
+| `WEBHOOK_EVENT_LIST_FAILED` | 500 | 读 webhook 事件列表失败 |
+| `WEBHOOK_EVENT_NOT_FOUND` | 404 | webhook 事件 id 不存在 |
+| `WEB_UI_FILE_NOT_FOUND` | 404 | 内嵌前端里没有这个文件 |
+| `WEB_UI_UNAVAILABLE` | 500 | 内嵌前端不可用（构建产物没打进二进制） |
 
 ## curl 速查
 

@@ -153,14 +153,13 @@ http://localhost:5173
 
 前端会调用 `/api/v1`。Vite dev server 已代理到 `http://127.0.0.1:8088`。
 
-如果只想先看界面，可以显式开启开发 mock：
+如果只想先看界面，需要先在另一个终端把后端跑起来 —— 界面上的数据全部来自后端，没有假数据：
 
 ```bash
-cd web
-VITE_ENABLE_MOCKS=true npm run dev
+go run . serve
 ```
 
-mock 只在 Vite 开发环境且显式开启时生效，生产构建不会伪造 API 响应。
+后端起来后访问 `http://localhost:5173`，用下面的默认账号登录即可。
 
 ## 默认账号
 

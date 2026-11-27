@@ -70,7 +70,7 @@ skills/
 - 新增/改动路由 → `postdare-go-api/references/endpoints.md` 与 `postdare.py`
 - 新增 stage 类型或 config 字段 → `postdare-go-ops/references/deploy-stages.md`
 - 新增配置项或环境变量 → `postdare-go-ops/references/config.md`
-- 新增错误码 → `endpoints.md` 的错误码表，必要时给 `postdare.py` 的 `ApiError.hint()` 加一条
+- 新增错误码 → 先在 `internal/apierr/apierr.go` 加常量，再跑 `python3 scripts/gen-error-codes.py` 重生成 `endpoints.md` 的错误码表（表是生成的，别手改），必要时给 `postdare.py` 的 `ApiError.hint()` 加一条
 
 `postdare.py` 的验证方式是对着一个真实实例跑：
 
