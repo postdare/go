@@ -11,7 +11,6 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -57,12 +56,12 @@ func (h *Handler) CreateBoard(c *gin.Context) {
 	if !h.boardProjectExists(c, payload.ProjectID) {
 		return
 	}
-	board := model.Board{Name: name, Key: key, Description: strings.TrimSpace(payload.Description), ProjectID: payload.ProjectID}
-	if err := h.DB.Create(&board).Error; err != nil {
+	row := model.Board{Name: name, Key: key, Description: strings.TrimSpace(payload.Description), ProjectID: payload.ProjectID}
+	if err := h.Board.CreateBoard(c.Request.Context(), &row); err != nil {
 		util.Error(c, http.StatusConflict, "BOARD_KEY_TAKEN", "Board key is already in use", nil)
 		return
 	}
-	util.Created(c, h.Board.BoardResponse(c.Request.Context(), board))
+	util.Created(c, h.Board.BoardResponse(c.Request.Context(), row))
 }
 
 func (h *Handler) GetBoard(c *gin.Context) {
@@ -74,7 +73,7 @@ func (h *Handler) GetBoard(c *gin.Context) {
 }
 
 func (h *Handler) UpdateBoard(c *gin.Context) {
-	board, ok := h.loadBoard(c)
+	row, ok := h.loadBoard(c)
 	if !ok {
 		return
 	}
@@ -118,22 +117,16 @@ func (h *Handler) UpdateBoard(c *gin.Context) {
 		switch {
 		case !*payload.Archived:
 			updates["archived_at"] = nil
-		case board.ArchivedAt == nil:
+		case row.ArchivedAt == nil:
 			now := time.Now()
 			updates["archived_at"] = &now
 		}
 	}
-	if len(updates) > 0 {
-		if err := h.DB.Model(&board).Updates(updates).Error; err != nil {
-			util.Error(c, http.StatusInternalServerError, "BOARD_UPDATE_FAILED", "Failed to update board", nil)
-			return
-		}
-	}
-	if err := h.DB.First(&board, board.ID).Error; err != nil {
+	if err := h.Board.UpdateBoard(c.Request.Context(), row, updates); err != nil {
 		util.Error(c, http.StatusInternalServerError, "BOARD_UPDATE_FAILED", "Failed to update board", nil)
 		return
 	}
-	util.OK(c, h.Board.BoardResponse(c.Request.Context(), *board))
+	util.OK(c, h.Board.BoardResponse(c.Request.Context(), *row))
 }
 
 func (h *Handler) DeleteBoard(c *gin.Context) {
@@ -141,11 +134,11 @@ func (h *Handler) DeleteBoard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeleteBoard(c.Request.Context(), id); err != nil {
+	if err := h.Board.DeleteBoard(c.Request.Context(), id); err != nil {
 		switch {
-		case errors.Is(err, service.ErrBoardNotFound):
+		case errors.Is(err, board.ErrBoardNotFound):
 			util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
-		case errors.Is(err, service.ErrBoardHasIssues):
+		case errors.Is(err, board.ErrBoardHasIssues):
 			util.Error(c, http.StatusConflict, "BOARD_HAS_ISSUES", "Delete or move the board's issues first", nil)
 		default:
 			util.Error(c, http.StatusInternalServerError, "BOARD_DELETE_FAILED", "Failed to delete board", nil)

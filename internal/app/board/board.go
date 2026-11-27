@@ -2,10 +2,12 @@ package board
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
 	"github.com/hellodeveye/postdare-go/internal/model"
+	"gorm.io/gorm"
 )
 
 // BoardResponse is a board as the API answers it: the row itself, the name of
@@ -148,4 +150,42 @@ func (s *BoardService) AssigneeExists(ctx context.Context, assigneeID uint64) er
 		return ErrAssigneeNotFound
 	}
 	return nil
+}
+
+// CreateBoard files a new board. A key that is already in use is refused by
+// the unique index rather than by a check of its own.
+func (s *BoardService) CreateBoard(ctx context.Context, board *model.Board) error {
+	return s.DB.WithContext(ctx).Create(board).Error
+}
+
+// UpdateBoard writes the named changes to a board and reads it back.
+func (s *BoardService) UpdateBoard(ctx context.Context, board *model.Board, updates map[string]interface{}) error {
+	if len(updates) > 0 {
+		if err := s.DB.WithContext(ctx).Model(board).Updates(updates).Error; err != nil {
+			return err
+		}
+	}
+	return s.DB.WithContext(ctx).First(board, board.ID).Error
+}
+
+// DeleteBoard removes an empty board. A board with issues is refused rather
+// than cascaded: deleting a board is not the way anyone means to delete work.
+func (s *BoardService) DeleteBoard(ctx context.Context, boardID uint64) error {
+	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var board model.Board
+		if err := tx.First(&board, boardID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrBoardNotFound
+			}
+			return err
+		}
+		var count int64
+		if err := tx.Model(&model.Issue{}).Where("board_id = ?", boardID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return ErrBoardHasIssues
+		}
+		return tx.Delete(&board).Error
+	})
 }

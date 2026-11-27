@@ -1,4 +1,4 @@
-package service
+package board
 
 import (
 	"context"
@@ -6,24 +6,6 @@ import (
 
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
-
-func newBoardService(t *testing.T) *Service {
-	t.Helper()
-	svc := newTestService(t)
-	if err := svc.DB.AutoMigrate(&model.Board{}, &model.Issue{}, &model.User{}); err != nil {
-		t.Fatal(err)
-	}
-	return svc
-}
-
-func newBoard(t *testing.T, svc *Service, key string) model.Board {
-	t.Helper()
-	board := model.Board{Name: key + " board", Key: key}
-	if err := svc.DB.Create(&board).Error; err != nil {
-		t.Fatal(err)
-	}
-	return board
-}
 
 // TestDeleteBoardRefusesWhileIssuesRemain checks that a board holding work is
 // not deleted out from under it.
