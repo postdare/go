@@ -14,6 +14,8 @@ var (
 	ErrCommentNotFound = errors.New("comment not found")
 	ErrCommentEmpty    = errors.New("comment body is required")
 	ErrCommentTooLong  = errors.New("comment is too long")
+	// ErrIssueNotFound answers a comment on an issue that is not there.
+	ErrIssueNotFound = errors.New("issue not found")
 )
 
 // ListIssueComments returns an issue's thread oldest first, which is the order

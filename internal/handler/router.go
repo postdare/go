@@ -36,7 +36,7 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		DB:         database,
 		Config:     cfg,
 		Service:    svc,
-		Board:      board.New(database, hub, svc.Logger),
+		Board:      board.New(database, hub, svc.Logger, svc),
 		Hub:        hub,
 		AppVersion: appVersion,
 	}

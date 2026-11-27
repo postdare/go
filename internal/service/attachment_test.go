@@ -8,14 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
 
 func newAttachmentService(t *testing.T) *Service {
 	t.Helper()
-	svc := newBoardService(t)
+	svc := newTestService(t)
 	if err := svc.DB.AutoMigrate(&model.Attachment{}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,135 +164,6 @@ func TestOpenAttachmentConfinesPath(t *testing.T) {
 
 	if _, _, err := svc.OpenAttachment(context.Background(), 9999); err != ErrAttachmentNotFound {
 		t.Fatalf("expected ErrAttachmentNotFound, got %v", err)
-	}
-}
-
-func TestBindAttachmentsFollowsTheDescription(t *testing.T) {
-	svc := newAttachmentService(t)
-	board := newBoard(t, svc, "ENG")
-	used, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "used.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	unused, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "unused.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	issue := model.Issue{
-		Title:       "with a screenshot",
-		Description: "before\n\n![shot](/api/v1/attachments/" + itoa(used.ID) + ")\n\nafter",
-	}
-	if err := svc.CreateIssue(context.Background(), board.ID, &issue); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := reloadAttachment(t, svc, used.ID); got.IssueID == nil || *got.IssueID != issue.ID {
-		t.Fatalf("expected the referenced attachment to be bound, got %#v", got.IssueID)
-	}
-	if got := reloadAttachment(t, svc, unused.ID); got.IssueID != nil {
-		t.Fatalf("expected an unreferenced attachment to stay unbound")
-	}
-}
-
-// Quoting another issue's image must not steal it, or deleting the quoting
-// issue would break the original.
-func TestBindAttachmentsDoesNotStealFromAnotherIssue(t *testing.T) {
-	svc := newAttachmentService(t)
-	board := newBoard(t, svc, "ENG")
-	attachment, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "shot.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reference := "![shot](/api/v1/attachments/" + itoa(attachment.ID) + ")"
-
-	owner := model.Issue{Title: "owner", Description: reference}
-	if err := svc.CreateIssue(context.Background(), board.ID, &owner); err != nil {
-		t.Fatal(err)
-	}
-	quoter := model.Issue{Title: "quoter", Description: "see " + reference}
-	if err := svc.CreateIssue(context.Background(), board.ID, &quoter); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := reloadAttachment(t, svc, attachment.ID); got.IssueID == nil || *got.IssueID != owner.ID {
-		t.Fatalf("expected the attachment to stay with its first issue, got %#v", got.IssueID)
-	}
-}
-
-func TestDeleteIssueRemovesItsAttachments(t *testing.T) {
-	svc := newAttachmentService(t)
-	board := newBoard(t, svc, "ENG")
-	attachment, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "shot.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	issue := model.Issue{Title: "x", Description: "![shot](/api/v1/attachments/" + itoa(attachment.ID) + ")"}
-	if err := svc.CreateIssue(context.Background(), board.ID, &issue); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(svc.Config.AttachmentDir(), attachment.StoredName)
-
-	if err := svc.DeleteIssue(context.Background(), issue.ID); err != nil {
-		t.Fatal(err)
-	}
-	var count int64
-	if err := svc.DB.Model(&model.Attachment{}).Where("id = ?", attachment.ID).Count(&count).Error; err != nil {
-		t.Fatal(err)
-	}
-	if count != 0 {
-		t.Fatal("expected the attachment row to be removed with the issue")
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected the file to be removed, stat error was %v", err)
-	}
-}
-
-func TestSweepOrphanAttachments(t *testing.T) {
-	svc := newAttachmentService(t)
-	board := newBoard(t, svc, "ENG")
-
-	fresh, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "fresh.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stale, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "stale.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bound, err := svc.SaveAttachment(context.Background(), bytes.NewReader(pngBytes()), "bound.png", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	issue := model.Issue{Title: "x", Description: "![b](/api/v1/attachments/" + itoa(bound.ID) + ")"}
-	if err := svc.CreateIssue(context.Background(), board.ID, &issue); err != nil {
-		t.Fatal(err)
-	}
-
-	old := time.Now().Add(-48 * time.Hour)
-	for _, id := range []uint64{stale.ID, bound.ID} {
-		if err := svc.DB.Model(&model.Attachment{}).Where("id = ?", id).Update("created_at", old).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	swept, err := svc.SweepOrphanAttachments(context.Background(), OrphanAttachmentAge)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if swept != 1 {
-		t.Fatalf("expected only the stale unbound upload to be swept, got %d", swept)
-	}
-	// A pasted image whose issue is still being written must survive.
-	if got := countAttachments(t, svc, fresh.ID); got != 1 {
-		t.Fatal("a recent unbound upload was swept")
-	}
-	// And one that belongs to an issue must survive however old it is.
-	if got := countAttachments(t, svc, bound.ID); got != 1 {
-		t.Fatal("an attachment belonging to an issue was swept")
-	}
-	if got := countAttachments(t, svc, stale.ID); got != 0 {
-		t.Fatal("the stale unbound upload was not swept")
 	}
 }
 

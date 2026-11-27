@@ -210,7 +210,7 @@ func (h *Handler) CreateBoardIssue(c *gin.Context) {
 		Labels:      board.NormalizeLabels(payload.Labels),
 		CreatorID:   currentUserID(c),
 	}
-	if err := h.Service.CreateIssue(c.Request.Context(), row.ID, &issue); err != nil {
+	if err := h.Board.CreateIssue(c.Request.Context(), row.ID, &issue); err != nil {
 		h.issueError(c, err)
 		return
 	}
@@ -290,7 +290,7 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 	// A status change routes through the move path so the card gets a valid
 	// ordering key in its new column instead of keeping the old column's.
 	if payload.Status != nil && *payload.Status != issue.Status {
-		moved, err := h.Service.MoveIssue(c.Request.Context(), issue.ID, service.IssueMove{Status: strings.TrimSpace(*payload.Status)})
+		moved, err := h.Board.MoveIssue(c.Request.Context(), issue.ID, board.IssueMove{Status: strings.TrimSpace(*payload.Status)})
 		if err != nil {
 			h.issueError(c, err)
 			return
@@ -298,22 +298,19 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 		issue = moved
 	}
 	if len(changed) > 0 {
-		// Select names every touched column so a deliberate zero -- an emptied
-		// description, a cleared assignee, the last label removed -- is written
-		// instead of being skipped as an unset field.
-		if err := h.DB.Model(&model.Issue{}).Where("id = ?", issue.ID).Select(changed).Updates(&changes).Error; err != nil {
+		if err := h.Board.UpdateIssueFields(c.Request.Context(), issue.ID, &changes, changed); err != nil {
 			util.Error(c, http.StatusInternalServerError, "ISSUE_UPDATE_FAILED", "Failed to update issue", nil)
 			return
 		}
 	}
-	if err := h.DB.First(&issue, issue.ID).Error; err != nil {
+	if err := h.Board.ReloadIssue(c.Request.Context(), issue); err != nil {
 		util.Error(c, http.StatusInternalServerError, "ISSUE_UPDATE_FAILED", "Failed to update issue", nil)
 		return
 	}
 	if payload.Description != nil {
-		h.Service.BindAttachments(c.Request.Context(), issue.ID, issue.Description)
+		h.Board.BindIssueAttachments(c.Request.Context(), issue.ID, issue.Description)
 	}
-	h.Service.PublishIssueChanged(row.ID, issue.ID)
+	h.Board.PublishIssueChanged(row.ID, issue.ID)
 	util.OK(c, h.Board.OneIssueResponse(c.Request.Context(), *row, *issue))
 }
 
@@ -338,7 +335,7 @@ func (h *Handler) MoveIssue(c *gin.Context) {
 	if status == "" {
 		status = issue.Status
 	}
-	moved, err := h.Service.MoveIssue(c.Request.Context(), issue.ID, service.IssueMove{
+	moved, err := h.Board.MoveIssue(c.Request.Context(), issue.ID, board.IssueMove{
 		Status:   status,
 		AfterID:  payload.AfterID,
 		BeforeID: payload.BeforeID,
@@ -355,7 +352,7 @@ func (h *Handler) DeleteIssue(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeleteIssue(c.Request.Context(), id); err != nil {
+	if err := h.Board.DeleteIssue(c.Request.Context(), id); err != nil {
 		h.issueError(c, err)
 		return
 	}
@@ -474,39 +471,25 @@ func (h *Handler) issueAssigneeExists(c *gin.Context, assigneeID *uint64) bool {
 
 func (h *Handler) issueError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrIssueNotFound):
+	case errors.Is(err, board.ErrIssueNotFound):
 		util.Error(c, http.StatusNotFound, "ISSUE_NOT_FOUND", "Issue not found", nil)
-	case errors.Is(err, service.ErrBoardNotFound):
+	case errors.Is(err, board.ErrBoardNotFound):
 		util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
-	case errors.Is(err, service.ErrIssueTitleEmpty):
+	case errors.Is(err, board.ErrIssueTitleEmpty):
 		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_TITLE_REQUIRED", "Issue title is required", nil)
-	case errors.Is(err, service.ErrInvalidStatus):
+	case errors.Is(err, board.ErrInvalidStatus):
 		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_STATUS_INVALID", "Unknown issue status", gin.H{"allowed": model.IssueStatuses()})
-	case errors.Is(err, service.ErrInvalidPriority):
+	case errors.Is(err, board.ErrInvalidPriority):
 		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_PRIORITY_INVALID", "Unknown issue priority", gin.H{"allowed": model.IssuePriorities()})
 	default:
 		util.Error(c, http.StatusInternalServerError, "ISSUE_WRITE_FAILED", "Failed to write issue", nil)
 	}
 }
 
-// normalizeLabels trims, de-duplicates and caps the label list so a card cannot
-// carry blank chips or an unbounded JSON blob.
-func normalizeLabels(labels []string) []string {
-	out := make([]string, 0, len(labels))
-	seen := map[string]bool{}
-	for _, label := range labels {
-		label = strings.TrimSpace(label)
-		if label == "" || len(label) > 40 || seen[strings.ToLower(label)] {
-			continue
-		}
-		seen[strings.ToLower(label)] = true
-		out = append(out, label)
-		if len(out) == 10 {
-			break
-		}
-	}
-	return out
-}
+// The rule for labels -- trim, de-duplicate, cap -- now lives in the
+// application layer, as board.NormalizeLabels. The handler's own copy had no
+// callers left once the issue write path moved, and a second copy of a rule
+// is how two copies drift apart.
 
 func currentUserID(c *gin.Context) *uint64 {
 	value, ok := c.Get(middleware.UserIDKey)

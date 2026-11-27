@@ -9,6 +9,7 @@ package board
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -24,27 +25,66 @@ var (
 	ErrIssueNotFound = errors.New("issue not found")
 	// ErrInvalidStatus answers a status that names no column on the board.
 	ErrInvalidStatus = errors.New("unknown issue status")
+	// ErrInvalidPriority answers a priority that is not one of the known ones.
+	ErrInvalidPriority = errors.New("unknown issue priority")
+	// ErrIssueTitleEmpty answers an issue with no title.
+	ErrIssueTitleEmpty = errors.New("issue title is required")
+	// ErrBoardHasIssues answers a delete of a board that still holds work.
+	ErrBoardHasIssues = errors.New("board still has issues")
 	// ErrProjectNotFound answers a link to a project that is not there.
 	ErrProjectNotFound = errors.New("linked project not found")
 	// ErrAssigneeNotFound answers an assignment to a user that is not there.
 	ErrAssigneeNotFound = errors.New("assignee not found")
+	// ErrCommentNotFound answers a request for a comment that is not there.
+	ErrCommentNotFound = errors.New("comment not found")
+	// ErrCommentEmpty answers a comment with no body.
+	ErrCommentEmpty = errors.New("comment body is required")
+	// ErrCommentTooLong answers a comment past the length a remark may reach.
+	ErrCommentTooLong = errors.New("comment is too long")
 )
+
+// Attachments is the attachment bookkeeping this package needs but does not
+// own: binding the images a description refers to to their issue, and taking
+// them away with the issue.
+//
+// It is asked for through this port rather than imported, so the board's rules
+// do not depend on where the images are stored.
+type Attachments interface {
+	BindAttachments(ctx context.Context, issueID uint64, description string)
+	DeleteAttachmentsForIssue(ctx context.Context, issueID uint64)
+}
 
 // BoardService holds the rules and the queries that decide what a board
 // contains. It is the one place that knows how a board is put together.
 type BoardService struct {
-	DB     *gorm.DB
-	Hub    *sse.Hub
-	Logger *zap.Logger
+	DB          *gorm.DB
+	Hub         *sse.Hub
+	Logger      *zap.Logger
+	Attachments Attachments
 }
 
 // New builds the application layer over a database, the hub its events go to,
-// and the logger it reports through.
-func New(database *gorm.DB, hub *sse.Hub, logger *zap.Logger) *BoardService {
+// the logger it reports through, and the attachment bookkeeping it borrows.
+func New(database *gorm.DB, hub *sse.Hub, logger *zap.Logger, attachments Attachments) *BoardService {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	return &BoardService{DB: database, Hub: hub, Logger: logger}
+	return &BoardService{DB: database, Hub: hub, Logger: logger, Attachments: attachments}
+}
+
+// publishBoard notifies open board views that something changed. The payload
+// names the change rather than carrying the row: every client refetches the
+// board, which is what keeps a viewer from having to merge a partial update
+// into a card they are in the middle of dragging.
+func (s *BoardService) publishBoard(boardID uint64, event string, subjectID uint64) {
+	if s.Hub == nil || boardID == 0 {
+		return
+	}
+	payload, err := json.Marshal(map[string]interface{}{"event": event, "board_id": boardID, "subject_id": subjectID})
+	if err != nil {
+		return
+	}
+	s.Hub.Publish(sse.BoardTopic(boardID), string(payload))
 }
 
 // usernames resolves a set of user ids to their names in one query, so a

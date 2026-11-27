@@ -18,9 +18,15 @@ type BoardResponse struct {
 
 // UserSummary is a user as the assignee picker needs them.
 type UserSummary struct {
-	ID       uint64 `json:"id"`
-	Username string `json:"username"`
+	ID uint64 `json:"id"`
+	// Role comes before Username on purpose. The endpoint this replaced
+	// answered with a map, and encoding/json writes a map's keys in
+	// dictionary order -- id, role, username. A struct is written in
+	// declaration order instead, so the field order has to match that
+	// dictionary order for the response body to stay byte for byte what it
+	// was.
 	Role     string `json:"role"`
+	Username string `json:"username"`
 }
 
 // ListBoards returns the boards still in use. Archived ones are withheld unless

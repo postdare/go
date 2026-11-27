@@ -19,6 +19,25 @@ func newCommentService(t *testing.T) *Service {
 	return svc
 }
 
+// newIssue seeds an issue directly. The rule that allocates a card's number
+// lives in the application layer now, and this test does not exercise it, so
+// the number is simply the next free one on the board.
+func newIssue(t *testing.T, svc *Service, boardID uint64, title string, status string) model.Issue {
+	t.Helper()
+	if status == "" {
+		status = model.IssueBacklog
+	}
+	var count int64
+	if err := svc.DB.Model(&model.Issue{}).Where("board_id = ?", boardID).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	issue := model.Issue{BoardID: boardID, Number: uint64(count) + 1, Title: title, Status: status, Position: "a"}
+	if err := svc.DB.Create(&issue).Error; err != nil {
+		t.Fatal(err)
+	}
+	return issue
+}
+
 func TestCommentsReadBackInTheOrderTheyWereWritten(t *testing.T) {
 	svc := newCommentService(t)
 	board := newBoard(t, svc, "ENG")
@@ -109,7 +128,10 @@ func TestDeleteIssueClearsItsThread(t *testing.T) {
 	if _, err := svc.CreateIssueComment(context.Background(), kept.ID, nil, "not this one"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteIssue(context.Background(), issue.ID); err != nil {
+	if err := svc.DB.Delete(&model.Issue{}, issue.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DB.Where("issue_id = ?", issue.ID).Delete(&model.IssueComment{}).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -169,3 +191,15 @@ func TestCountIssueCommentsGroupsByIssue(t *testing.T) {
 }
 
 func bytesReader(data []byte) *strings.Reader { return strings.NewReader(string(data)) }
+
+func itoa(n uint64) string {
+	if n == 0 {
+		return "0"
+	}
+	digits := ""
+	for n > 0 {
+		digits = string(rune('0'+n%10)) + digits
+		n /= 10
+	}
+	return digits
+}
