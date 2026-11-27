@@ -9,7 +9,7 @@ import { cn } from "../../lib/utils";
  *  when you click into it: the read view renders these elements through
  *  react-markdown, the editor renders them through ProseMirror, and the rules
  *  live in one place in index.css. */
-export const markdownContentClass = "issue-markdown";
+export const markdownContentClass = "markdown-body issue-markdown";
 
 /** Module scope on purpose. This object is the element type react-markdown
  *  renders for each tag, so a fresh literal per render is a new component type,

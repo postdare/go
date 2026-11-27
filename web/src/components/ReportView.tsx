@@ -121,7 +121,7 @@ export function ReportBody({ report }: { report: Report }) {
             <span className={copied ? "text-success" : ""}>{copied ? "Copied" : "Copy"}</span>
           </Button>
         </div>
-        <article className="report-markdown">
+        <article className="markdown-body report-markdown">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[rehypeSanitize]}
