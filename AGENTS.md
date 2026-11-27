@@ -26,6 +26,15 @@ go vet ./...                 # only static check configured
 - On startup, `ReconcileInterruptedTasks` marks any `pending`/`running` tasks as `failed` ("task interrupted by server restart").
 - Runtime/secret values (`jwt.secret`, `mcp.api_token`, `database.dsn`, deploy timeouts, `log_dir`) come only from `config.yaml` and need a restart. `PATCH /api/v1/settings` stores non-runtime metadata only.
 
+### SQLite concurrency
+
+The SQLite DSN is built by `db.SQLiteDSN` (`internal/db/db.go`) and carries `_pragma=journal_mode(WAL)`, `_pragma=busy_timeout(5000)`, `_pragma=foreign_keys(1)` and `_txlock=immediate`. Tests must build the DSN with `db.SQLiteDSN` rather than copying the string, so a change to production's DSN cannot silently leave a test exercising something the server never runs.
+
+- **SQLite has no row-level lock.** The `clause.Locking{Strength: "UPDATE"}` used by `CreateIssue`, `CreateDeployTask` and `DeleteProject` is dropped by the SQLite dialect (`glebarez/sqlite` builds no `FOR` clause) and never reaches the database. It works on MySQL, where the dialect keeps it.
+- **Writes are serialized on SQLite.** `_txlock=immediate` makes every transaction take the write lock at `BEGIN`, so concurrent writers queue instead of colliding over a counter. This is the only thing that makes `CreateIssue`'s board counter safe: two writers used to read the same `issue_seq`, and the second one to upgrade from read to write was refused with `SQLITE_BUSY` rather than waited on (waiting for a lock held by a reader that is itself blocked would deadlock).
+- **Cost:** every transaction on SQLite is a write transaction that serializes against other writers. Reads are unaffected (WAL). The transactions in `internal/service` are short and touch only the database — no external calls, no nested transactions — so the lock is never held across anything slow. A transaction that acquires the write lock waits up to `busy_timeout` (5s); the driver cannot interrupt that wait, so a client that disconnects mid-wait still blocks until the timeout expires.
+- `internal/service/board_concurrency_test.go` is the regression guard: it asserts that all concurrent writers succeed, the numbers are distinct and `issue_seq` matches the number of issues written.
+
 ### Deploy pipeline (internal/service)
 
 Deploys run the project's configured `deploy_stages` — typed `[]model.ProjectStage` with fields `Type` (`command`/`health_check`/`outbound_webhook`), `Name`, `RunWhen` (`""` for the main flow, or `success`/`failed`/`always` for deferred), `Enabled`, `ContinueOnError`, and `Config` (`json.RawMessage` decoded per `Type`). The main flow runs stages where `Enabled && RunWhen==""`; a failed stage with `ContinueOnError` is recorded as failed but does not abort the task, otherwise the task fails. After the task reaches a terminal state, deferred stages run per their `RunWhen` policy. Rollback runs `Project.RollbackCmd` as a single command stage, then deferred stages. Empty commands are **skipped**, not failed.

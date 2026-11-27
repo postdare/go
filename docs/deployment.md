@@ -39,6 +39,19 @@ Find the one-time generated admin password in the service log:
 journalctl -u postdare-go -n 100
 ```
 
+### SQLite write concurrency
+
+On SQLite, write transactions are serialized. The connection string carries
+`_txlock=immediate`, so every transaction takes the write lock when it begins
+and concurrent writers queue for it instead of colliding. SQLite has no
+row-level lock, so this is what keeps two simultaneous issue creations from
+reading the same board counter -- one of them would otherwise be refused with
+`SQLITE_BUSY` and surface as a random 500.
+
+Reads are unaffected: WAL mode lets them run while a writer holds the lock.
+A waiting writer waits up to five seconds (`busy_timeout`). MySQL deployments
+are unaffected; there the row locks are real.
+
 ## Optional MySQL
 
 MySQL remains available by configuration:

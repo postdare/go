@@ -85,6 +85,8 @@ sudo systemctl enable --now postdare-go
 /data/postdare-go/postdare.db
 ```
 
+SQLite 部署下**写事务是串行化的**：连接串带 `_txlock=immediate`，每个事务在 `BEGIN` 时就取写锁，并发写入排队而不是撞锁。原因是 SQLite 没有行级锁，并发建 issue 时如果两个事务先读到同一个序号，后一个会因为无法把读事务升级为写事务而直接失败。排队是慢一点，但不会再随机报 500。读不受影响（WAL 模式），MySQL 部署不受影响（那边用真实行锁）。
+
 首次启动会自动生成 `<data_dir>/secrets.yaml`（权限 `0600`）和随机 `admin` 初始密码。初始密码只打印在启动日志里一次：
 
 ```bash

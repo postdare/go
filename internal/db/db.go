@@ -79,7 +79,7 @@ func dialector(cfg config.DatabaseConfig) (gorm.Dialector, error) {
 		if err := ensureSQLiteDir(cfg.Path); err != nil {
 			return nil, err
 		}
-		return sqlite.Open(sqliteDSN(cfg.Path)), nil
+		return sqlite.Open(SQLiteDSN(cfg.Path)), nil
 	case "mysql":
 		if cfg.DSN == "" {
 			return nil, fmt.Errorf("database.dsn is required")
@@ -104,12 +104,33 @@ func ensureSQLiteDir(path string) error {
 	return nil
 }
 
-func sqliteDSN(path string) string {
+// SQLiteDSN builds the connection string a SQLite deployment runs with.
+//
+// The pragmas are not decoration. journal_mode(WAL) lets readers run while a
+// writer holds the lock, and busy_timeout(5000) makes a blocked writer wait
+// five seconds instead of failing outright.
+//
+// _txlock=immediate is the load-bearing one. SQLite has no row-level lock, so
+// the FOR UPDATE clause the service adds to its board and project reads is
+// dropped by the SQLite dialect and never reaches the database. A deferred
+// transaction -- SQLite's default -- therefore lets two writers read the same
+// board counter before either writes. The second writer to try the upgrade
+// from read to write is refused with SQLITE_BUSY rather than waited on,
+// because waiting for a lock held by a reader that is itself blocked would
+// deadlock. An immediate transaction takes the write lock at BEGIN, so
+// concurrent writers queue on the lock instead of colliding over the counter.
+//
+// The trade-off is that every transaction on SQLite becomes a write
+// transaction that serializes against every other writer. On this workload --
+// short transactions that only touch the database, never an external system --
+// that is the right trade: the alternative is random 500s for the user. MySQL
+// deployments keep their real row locks and are unaffected.
+func SQLiteDSN(path string) string {
 	separator := "?"
 	if strings.Contains(path, "?") {
 		separator = "&"
 	}
-	return path + separator + "_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+	return path + separator + "_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
 }
 
 func seedDefaultAdmin(database *gorm.DB, opts options) error {

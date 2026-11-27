@@ -53,7 +53,9 @@
 3. **改造 `internal/db/db.go` 的 `Open`**
    - 按 `cfg.Driver` 分支:`sqlite` / `mysql`,其他值报错。
    - sqlite 分支:先 `os.MkdirAll(filepath.Dir(path), 0o755)`;连接串追加
-     `?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)`。
+     `?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate`。
+     (`_txlock=immediate` 是后补的:SQLite 没有行级锁,deferred 事务下并发建 issue 会因
+     deferred→write 升级被拒而大面积失败。构造函数现为 `db.SQLiteDSN`。)
    - `AutoMigrate` 与 `seedDefaultAdmin` 逻辑不变(两种 driver 共用)。
 
 4. **MySQL 方言审计**
