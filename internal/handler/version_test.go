@@ -38,13 +38,7 @@ func TestVersionEndpointAnswersFlat(t *testing.T) {
 	cfg := &config.Config{}
 	hub := sse.NewHub()
 	router := gin.New()
-	RegisterRoutes(router, &Handler{
-		DB:         database,
-		Config:     cfg,
-		Service:    service.New(database, cfg, hub, zap.NewNop()),
-		Hub:        hub,
-		AppVersion: "1.2.3",
-	})
+	RegisterRoutes(router, New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "1.2.3"))
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))

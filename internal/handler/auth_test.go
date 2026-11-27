@@ -121,7 +121,7 @@ func setupAuthFlowTest(t *testing.T, mustChangePassword bool) (*gorm.DB, *gin.En
 	cfg := &config.Config{JWT: config.JWTConfig{Secret: "test-secret", ExpireHours: 72}}
 	hub := sse.NewHub()
 	svc := service.New(database, cfg, hub, zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: hub}
+	h := New(database, cfg, svc, hub, "")
 	router := gin.New()
 	router.Use(middleware.RequestID())
 	RegisterRoutes(router, h)

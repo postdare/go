@@ -26,7 +26,7 @@ func TestCancelDeployTaskErrorResponses(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.POST("/deploy-tasks/:task_id/cancel", h.CancelDeployTask)
 

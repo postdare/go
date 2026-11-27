@@ -19,6 +19,6 @@ func TestRoutesRegisterWithoutConflict(t *testing.T) {
 	database, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	cfg := &config.Config{}
 	hub := sse.NewHub()
-	h := &Handler{DB: database, Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
+	h := New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "")
 	RegisterRoutes(gin.New(), h)
 }

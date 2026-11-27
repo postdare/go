@@ -81,7 +81,7 @@ func Serve(version string) error {
 	} else if swept > 0 {
 		logger.Info("swept orphan attachments", zap.Int("count", swept))
 	}
-	h := &handler.Handler{DB: database, Config: cfg, Service: svc, Hub: hub, AppVersion: version}
+	h := handler.New(database, cfg, svc, hub, version)
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()

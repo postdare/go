@@ -30,7 +30,7 @@ func setupIssueUpdateTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := &Handler{DB: database, Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
+	h := New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "")
 	router := gin.New()
 	router.PATCH("/issues/:issue_id", h.UpdateIssue)
 	router.GET("/issues/:issue_id", h.GetIssue)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
@@ -13,26 +12,18 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
 
-type commentResponse struct {
-	model.IssueComment
-	AuthorName string `json:"author_name,omitempty"`
-	// Edited says the body was rewritten after it was posted, so the reader can
-	// tell a remark that has been revised from the one they remember.
-	Edited bool `json:"edited"`
-}
-
 // ListIssueComments returns the issue's thread.
 func (h *Handler) ListIssueComments(c *gin.Context) {
 	issue, _, ok := h.loadIssue(c)
 	if !ok {
 		return
 	}
-	comments, err := h.Service.ListIssueComments(c.Request.Context(), issue.ID)
+	comments, err := h.Board.ListIssueComments(c.Request.Context(), issue.ID)
 	if err != nil {
 		util.Error(c, http.StatusInternalServerError, "COMMENT_LIST_FAILED", "Failed to list comments", nil)
 		return
 	}
-	util.OK(c, h.commentResponses(comments))
+	util.OK(c, h.Board.CommentResponses(c.Request.Context(), comments))
 }
 
 // CreateIssueComment posts one comment. The body is markdown, stored as typed:
@@ -54,7 +45,7 @@ func (h *Handler) CreateIssueComment(c *gin.Context) {
 		h.commentError(c, err)
 		return
 	}
-	util.Created(c, h.commentResponse(*comment))
+	util.Created(c, h.Board.OneCommentResponse(c.Request.Context(), *comment))
 }
 
 // UpdateIssueComment rewrites a comment the caller is allowed to rewrite.
@@ -78,7 +69,7 @@ func (h *Handler) UpdateIssueComment(c *gin.Context) {
 		h.commentError(c, err)
 		return
 	}
-	util.OK(c, h.commentResponse(*updated))
+	util.OK(c, h.Board.OneCommentResponse(c.Request.Context(), *updated))
 }
 
 // DeleteIssueComment removes a comment the caller is allowed to remove.
@@ -139,38 +130,4 @@ func (h *Handler) commentError(c *gin.Context, err error) {
 	default:
 		util.Error(c, http.StatusInternalServerError, "COMMENT_WRITE_FAILED", "Failed to write comment", nil)
 	}
-}
-
-func (h *Handler) commentResponse(comment model.IssueComment) commentResponse {
-	return h.commentResponses([]model.IssueComment{comment})[0]
-}
-
-// commentResponses resolves the author names for a whole thread at once, the
-// same way a board resolves a column's assignees.
-func (h *Handler) commentResponses(comments []model.IssueComment) []commentResponse {
-	out := make([]commentResponse, 0, len(comments))
-	if len(comments) == 0 {
-		return out
-	}
-	userIDs := map[uint64]bool{}
-	for _, comment := range comments {
-		if comment.AuthorID != nil {
-			userIDs[*comment.AuthorID] = true
-		}
-	}
-	names := h.usernames(userIDs)
-	for _, comment := range comments {
-		response := commentResponse{
-			IssueComment: comment,
-			// A row written and never touched again still gets an UpdatedAt a
-			// hair past its CreatedAt, so "edited" needs a margin rather than a
-			// strict comparison.
-			Edited: comment.UpdatedAt.Sub(comment.CreatedAt) > time.Second,
-		}
-		if comment.AuthorID != nil {
-			response.AuthorName = names[*comment.AuthorID]
-		}
-		out = append(out, response)
-	}
-	return out
 }

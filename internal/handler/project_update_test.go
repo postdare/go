@@ -28,7 +28,7 @@ func TestUpdateProjectPersistsDeployStages(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.PATCH("/projects/:project_id", h.UpdateProject)
 
@@ -98,7 +98,7 @@ func TestUpdateProjectPreservesMaskedOutboundWebhookURL(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.PATCH("/projects/:project_id", h.UpdateProject)
 
@@ -160,7 +160,7 @@ func TestUpdateProjectRejectsStageWithoutName(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.PATCH("/projects/:project_id", h.UpdateProject)
 
@@ -197,7 +197,7 @@ func TestUpdateProjectRejectsEnabledOutboundWebhookWithoutURL(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.PATCH("/projects/:project_id", h.UpdateProject)
 
@@ -227,7 +227,7 @@ func TestUpdateProjectRejectsEnabledHealthCheckWithoutURL(t *testing.T) {
 	}
 	cfg := &config.Config{}
 	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := &Handler{DB: database, Config: cfg, Service: svc, Hub: sse.NewHub()}
+	h := New(database, cfg, svc, sse.NewHub(), "")
 	router := gin.New()
 	router.PATCH("/projects/:project_id", h.UpdateProject)
 
