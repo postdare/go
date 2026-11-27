@@ -2,9 +2,8 @@ import { AlertTriangle, Ban, ExternalLink, FileSearch, RotateCcw } from "lucide-
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiRequest, streamURL } from "../api/client";
-import { getDeployLog, getDeployTask, listDeployTaskReports } from "../api/postdareGo";
-import type { DataResponse, DeployTask } from "../api/types";
+import { streamURL } from "../api/client";
+import { cancelDeployTask, getDeployLog, getDeployTask, listDeployTaskReports } from "../api/postdareGo";
 import { LogViewer } from "../components/LogViewer";
 import { PageHeader } from "../components/PageHeader";
 import { ReportBody, reportTypeLabel } from "../components/ReportView";
@@ -19,16 +18,16 @@ export function DeployTaskDetailPage() {
   const { id } = useParams();
   const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
-  const task = useQuery({ queryKey: ["deploy-task", id], queryFn: () => getDeployTask(id!, token), enabled: Boolean(id), refetchInterval: 4000 });
-  const log = useQuery({ queryKey: ["deploy-log", id], queryFn: () => getDeployLog(id!, token), enabled: Boolean(id) });
+  const task = useQuery({ queryKey: ["deploy-task", id], queryFn: () => getDeployTask(id!), enabled: Boolean(id), refetchInterval: 4000 });
+  const log = useQuery({ queryKey: ["deploy-log", id], queryFn: () => getDeployLog(id!), enabled: Boolean(id) });
   // Reports are captured by deploy stages, so they appear mid-run; polling while
   // the task is live avoids a stale "no report" until the next manual refresh.
-  const reports = useQuery({ queryKey: ["deploy-task-reports", id], queryFn: () => listDeployTaskReports(id!, token), enabled: Boolean(id), refetchInterval: 4000 });
+  const reports = useQuery({ queryKey: ["deploy-task-reports", id], queryFn: () => listDeployTaskReports(id!), enabled: Boolean(id), refetchInterval: 4000 });
   const data = task.data?.data;
   const isLive = data?.status === "pending" || data?.status === "running";
-  const liveLines = useEventStream(id && token && isLive ? streamURL(`/api/v1/deploy-tasks/${id}/logs/stream`, token) : undefined);
+  const liveLines = useEventStream(id && token && isLive ? streamURL(`/api/v1/deploy-tasks/${id}/logs/stream`) : undefined);
   const cancel = useMutation({
-    mutationFn: () => apiRequest<DataResponse<DeployTask>>(`/api/v1/deploy-tasks/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }, token),
+    mutationFn: () => cancelDeployTask(id!),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["deploy-task", id] })
   });
 

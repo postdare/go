@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { updateIssue } from "../api/postdareGo";
-import { useAuthStore } from "../store/auth";
+import { updateIssue, type IssuePatch } from "../api/postdareGo";
 
 /** What the header reports. "pending" is an edit that has not been sent yet,
  *  which is the state a debounce spends most of its time in. */
@@ -16,7 +15,7 @@ export interface IssueAutosave {
   error: string | null;
   /** Records an edit. Typing is debounced; a picker passes `immediate` because
    *  choosing a value is a finished action, not a half-written one. */
-  queue: (changes: Record<string, unknown>, options?: { immediate?: boolean }) => void;
+  queue: (changes: IssuePatch, options?: { immediate?: boolean }) => void;
   /** Sends whatever is queued right now. */
   flush: () => void;
   /** Drops what is queued. For the one case where the edits stop mattering:
@@ -36,18 +35,17 @@ export interface IssueAutosave {
  */
 export function useIssueAutosave(issueID: string, options: { enabled?: boolean; onSaved?: () => void } = {}): IssueAutosave {
   const { enabled = true, onSaved } = options;
-  const token = useAuthStore((state) => state.token);
   const [state, setState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
 
-  const queued = useRef<Record<string, unknown>>({});
+  const queued = useRef<IssuePatch>({});
   const timer = useRef<number | undefined>(undefined);
   // One request at a time. Two PATCHes in flight over the same row can land in
   // either order, and the loser would write a value the author has since
   // changed; anything queued meanwhile is picked up when this one returns.
   const sending = useRef(false);
-  const latest = useRef({ issueID, token, enabled, onSaved });
-  latest.current = { issueID, token, enabled, onSaved };
+  const latest = useRef({ issueID, enabled, onSaved });
+  latest.current = { issueID, enabled, onSaved };
 
   const flush = useCallback(function flushQueue(init?: RequestInit) {
     window.clearTimeout(timer.current);
@@ -57,7 +55,7 @@ export function useIssueAutosave(issueID: string, options: { enabled?: boolean; 
     queued.current = {};
     sending.current = true;
     setState("saving");
-    updateIssue(latest.current.issueID, changes, latest.current.token, init)
+    updateIssue(latest.current.issueID, changes, init)
       .then(() => {
         setError(null);
         latest.current.onSaved?.();

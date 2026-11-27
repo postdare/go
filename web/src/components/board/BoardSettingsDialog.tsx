@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { listProjects, updateBoard } from "../../api/postdareGo";
 import type { Board } from "../../api/types";
-import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -21,14 +20,13 @@ import { Textarea } from "../ui/textarea";
  *  fixed fact it is rather than as a field that will not save.
  */
 export function BoardSettingsDialog({ board, open, onClose }: { board: Board; open: boolean; onClose: () => void }) {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const [name, setName] = useState(board.name);
   const [description, setDescription] = useState(board.description ?? "");
   const [projectID, setProjectID] = useState(board.project_id ? String(board.project_id) : "");
   const [error, setError] = useState<string | undefined>();
 
-  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(token), enabled: open });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(), enabled: open });
 
   const save = useMutation({
     mutationFn: () =>
@@ -40,8 +38,7 @@ export function BoardSettingsDialog({ board, open, onClose }: { board: Board; op
           // A board that was linked and is now "Not linked" needs the link
           // cleared, which a null project_id cannot say on its own.
           ...(projectID ? { project_id: Number(projectID) } : { clear_project: true })
-        },
-        token
+        }
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["board", String(board.id)] });

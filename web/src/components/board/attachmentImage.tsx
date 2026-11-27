@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { fetchAttachmentBlob } from "../../api/postdareGo";
-import { useAuthStore } from "../../store/auth";
 import { cn } from "../../lib/utils";
 
 /** Matches the URL the upload endpoint hands back, so only this server's own
@@ -21,14 +20,14 @@ const MAX_CACHED_ATTACHMENTS = 40;
 const attachmentURLs = new Map<string, string>();
 const attachmentRequests = new Map<string, Promise<string>>();
 
-function loadAttachmentURL(src: string, token?: string | null) {
+function loadAttachmentURL(src: string) {
   const cached = attachmentURLs.get(src);
   if (cached) return Promise.resolve(cached);
   // A description that shows the same image twice, on the read side and in the
   // editor at once, must not fetch the same bytes twice.
   const inFlight = attachmentRequests.get(src);
   if (inFlight) return inFlight;
-  const request = fetchAttachmentBlob(src, token).then((blob) => {
+  const request = fetchAttachmentBlob(src).then((blob) => {
     const url = URL.createObjectURL(blob);
     attachmentURLs.set(src, url);
     // A Map iterates in insertion order, so the first key is the oldest.
@@ -48,7 +47,6 @@ function loadAttachmentURL(src: string, token?: string | null) {
 /** An <img> for an attachment. The tag cannot send an Authorization header, so
  *  the bytes are fetched with one and handed over as an object URL. */
 export function AttachmentImage({ src, alt, className }: { src: string; alt?: string; className?: string }) {
-  const token = useAuthStore((state) => state.token);
   // Seeded from the cache so a remount paints the image instead of the spinner.
   const [objectURL, setObjectURL] = useState<string | undefined>(() => attachmentURLs.get(src));
   const [failed, setFailed] = useState(false);
@@ -61,7 +59,7 @@ export function AttachmentImage({ src, alt, className }: { src: string; alt?: st
       return;
     }
     setFailed(false);
-    loadAttachmentURL(src, token)
+    loadAttachmentURL(src)
       .then((url) => {
         if (!cancelled) setObjectURL(url);
       })
@@ -71,7 +69,7 @@ export function AttachmentImage({ src, alt, className }: { src: string; alt?: st
     return () => {
       cancelled = true;
     };
-  }, [src, token]);
+  }, [src]);
 
   if (failed) {
     return <span className="text-xs text-danger">[{alt || "image"} could not be loaded]</span>;

@@ -10,7 +10,6 @@ import { ProjectFields } from "../components/ProjectFields";
 import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
-import { useAuthStore } from "../store/auth";
 
 const emptyProject: Partial<Project> = {
   git_provider: "gitee",
@@ -21,14 +20,13 @@ const emptyProject: Partial<Project> = {
 export function ProjectFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const token = useAuthStore((state) => state.token);
   const [value, setValue] = useState<Partial<Project>>(emptyProject);
   const isEdit = Boolean(id);
-  const project = useQuery({ queryKey: ["project", id], queryFn: () => getProject(id!, token), enabled: isEdit });
+  const project = useQuery({ queryKey: ["project", id], queryFn: () => getProject(id!), enabled: isEdit });
   const mutation = useMutation({
     mutationFn: () => {
       const payload = stripMaskedSecrets(value);
-      return isEdit ? updateProject(id!, payload, token) : createProject(payload, token);
+      return isEdit ? updateProject(id!, payload) : createProject(payload);
     },
     onSuccess: (res) => navigate(`/projects/${res.data.id}`)
   });

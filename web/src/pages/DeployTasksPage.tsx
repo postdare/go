@@ -7,11 +7,9 @@ import { Badge, statusTone } from "../components/ui/badge";
 import { Card, CardContent } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
 import { formatDate, shortCommit } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 export function DeployTasksPage() {
-  const token = useAuthStore((state) => state.token);
-  const tasks = useQuery({ queryKey: ["deploy-tasks"], queryFn: () => listDeployTasks(token) });
+  const tasks = useQuery({ queryKey: ["deploy-tasks"], queryFn: () => listDeployTasks() });
 
   return (
     <>

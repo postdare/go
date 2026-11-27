@@ -27,11 +27,10 @@ const IssueMarkdownEditor = lazy(() =>
  *  next thing. Comments are markdown, written in the same editor as the
  *  description, so a screenshot can be pasted straight into a reply. */
 export function IssueComments({ issueID }: { issueID: string }) {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const comments = useQuery({
     queryKey: ["issue-comments", issueID],
-    queryFn: () => listIssueComments(issueID, token)
+    queryFn: () => listIssueComments(issueID)
   });
 
   function refresh() {
@@ -41,7 +40,7 @@ export function IssueComments({ issueID }: { issueID: string }) {
   }
 
   const post = useMutation({
-    mutationFn: (body: string) => createIssueComment(issueID, body, token),
+    mutationFn: (body: string) => createIssueComment(issueID, body),
     onSuccess: refresh,
     onError: (error: Error) => toast(error.message, "danger")
   });
@@ -79,7 +78,6 @@ export function IssueComments({ issueID }: { issueID: string }) {
 }
 
 function CommentRow({ comment, onChanged }: { comment: IssueComment; onChanged: () => void }) {
-  const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
   const [editing, setEditing] = useState(false);
 
@@ -90,7 +88,7 @@ function CommentRow({ comment, onChanged }: { comment: IssueComment; onChanged: 
   const author = comment.author_name ?? "Someone";
 
   const save = useMutation({
-    mutationFn: (body: string) => updateIssueComment(comment.id, body, token),
+    mutationFn: (body: string) => updateIssueComment(comment.id, body),
     onSuccess: () => {
       setEditing(false);
       onChanged();
@@ -99,7 +97,7 @@ function CommentRow({ comment, onChanged }: { comment: IssueComment; onChanged: 
   });
 
   const remove = useMutation({
-    mutationFn: () => deleteIssueComment(comment.id, token),
+    mutationFn: () => deleteIssueComment(comment.id),
     onSuccess: onChanged,
     onError: (error: Error) => toast(error.message, "danger")
   });

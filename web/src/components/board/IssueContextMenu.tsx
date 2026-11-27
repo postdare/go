@@ -3,11 +3,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Copy, Hash, Link2, Trash2, Type } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { deleteIssue, updateIssue } from "../../api/postdareGo";
+import { deleteIssue, updateIssue, type IssuePatch } from "../../api/postdareGo";
 import type { Issue } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { cn } from "../../lib/utils";
-import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
 import { DeleteIssueDialog } from "./DeleteIssueDialog";
 import { menuContentClass, menuItemClass, menuSeparatorClass, menuSubTriggerClass } from "../ui/menu";
@@ -67,7 +66,6 @@ function Submenu({ label, icon, children }: { label: string; icon: ReactNode; ch
  *  Escape drive it and focus returns to the card.
  */
 export function IssueContextMenu({ issue, children }: { issue: Issue; children: ReactNode }) {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -80,13 +78,13 @@ export function IssueContextMenu({ issue, children }: { issue: Issue; children: 
   }
 
   const edit = useMutation({
-    mutationFn: (changes: Record<string, unknown>) => updateIssue(issue.id, changes, token),
+    mutationFn: (changes: IssuePatch) => updateIssue(issue.id, changes),
     onError: (error) => toast(error.message, "danger"),
     onSettled: invalidateBoard
   });
 
   const remove = useMutation({
-    mutationFn: () => deleteIssue(issue.id, token),
+    mutationFn: () => deleteIssue(issue.id),
     onSuccess: () => toast(`Deleted ${issue.identifier}`),
     onError: (error) => toast(error.message, "danger"),
     onSettled: invalidateBoard

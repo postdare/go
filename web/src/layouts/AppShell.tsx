@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { GitBranch, LogOut, Moon, MoreHorizontal, Sun } from "lucide-react";
 
+import { issueMetadata } from "../api/postdareGo";
 import { AppMenu } from "../components/AppMenu";
+import { assertIssueMetaMatches } from "../components/board/boardMeta";
 import { Button } from "../components/ui/button";
 import { Toaster } from "../components/ui/toast";
 import { bottomNavItems, navItems } from "../lib/nav";
@@ -13,6 +15,23 @@ export function AppShell() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, logout, theme, toggleTheme } = useAuthStore();
+
+  // The frontend keeps its own copy of the issue statuses so the board's
+  // columns can render before anything answers. This is where that copy is
+  // checked against the server's -- in development only, and once, because the
+  // shell is mounted for the whole signed-in app.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let cancelled = false;
+    issueMetadata()
+      .then((response) => {
+        if (!cancelled) assertIssueMetaMatches(response.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className="flex h-dvh flex-col bg-background text-ink">

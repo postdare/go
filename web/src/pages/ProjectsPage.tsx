@@ -9,15 +9,13 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
 import { formatDate } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 export function ProjectsPage() {
-  const token = useAuthStore((state) => state.token);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(token) });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects() });
   const deploy = useMutation({
-    mutationFn: (id: number) => triggerDeploy(id, token),
+    mutationFn: (id: number) => triggerDeploy(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["deploy-tasks"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });

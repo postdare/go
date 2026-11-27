@@ -8,7 +8,6 @@ import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Trash2 } from "lucide-
 import { deleteBoard, updateBoard } from "../../api/postdareGo";
 import type { Board } from "../../api/types";
 import { cn } from "../../lib/utils";
-import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
 import { Button } from "../ui/button";
 import { DialogShell } from "../ui/dialog";
@@ -19,7 +18,6 @@ import { BoardSettingsDialog } from "./BoardSettingsDialog";
  *  or remove it. They live behind one menu because all three are rare next to
  *  filing an issue, which is what the header's other buttons are for. */
 export function BoardMenu({ board }: { board: Board }) {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
@@ -27,7 +25,7 @@ export function BoardMenu({ board }: { board: Board }) {
   const archived = Boolean(board.archived_at);
 
   const archive = useMutation({
-    mutationFn: (next: boolean) => updateBoard(board.id, { archived: next }, token),
+    mutationFn: (next: boolean) => updateBoard(board.id, { archived: next }),
     onSuccess: (_result, next) => {
       queryClient.invalidateQueries({ queryKey: ["board", String(board.id)] });
       queryClient.invalidateQueries({ queryKey: ["boards"] });
@@ -40,7 +38,7 @@ export function BoardMenu({ board }: { board: Board }) {
   });
 
   const remove = useMutation({
-    mutationFn: () => deleteBoard(board.id, token),
+    mutationFn: () => deleteBoard(board.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["boards"] });
       toast("Board deleted");

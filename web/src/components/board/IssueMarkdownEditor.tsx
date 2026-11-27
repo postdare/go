@@ -6,7 +6,6 @@ import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 
 import { uploadAttachment } from "../../api/postdareGo";
-import { useAuthStore } from "../../store/auth";
 import { toast } from "../../store/toast";
 import { DescriptionImage } from "./attachmentImage";
 import { markdownContentClass } from "./IssueMarkdown";
@@ -88,11 +87,10 @@ export function IssueMarkdownEditor({
    *  passes nothing leaves the shortcut to the page. */
   onSubmit?: () => void;
 }) {
-  const token = useAuthStore((state) => state.token);
   // Read inside the paste/drop handlers, which are fixed when the editor is
   // created and would otherwise close over the first render's props.
-  const latest = useRef({ onChange, token, onSubmit });
-  latest.current = { onChange, token, onSubmit };
+  const latest = useRef({ onChange, onSubmit });
+  latest.current = { onChange, onSubmit };
   const editorRef = useRef<ReturnType<typeof useEditor> | null>(null);
 
   /** Uploads the images and drops them in at the caret, in the order they were
@@ -102,7 +100,7 @@ export function IssueMarkdownEditor({
   async function insertUploadedImages(images: File[]) {
     for (const file of images) {
       try {
-        const attachment = await uploadAttachment(file, latest.current.token);
+        const attachment = await uploadAttachment(file);
         editorRef.current?.chain().focus().setImage({ src: attachment.url, alt: attachment.filename }).run();
       } catch (error) {
         // Said out loud rather than swallowed: the image simply not appearing

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, Check, Loader2, Save, Trash2 } from "lucide-react";
 
-import { createIssue, deleteIssue, getBoard, getIssue, listBoardLabels, listBoardUsers } from "../api/postdareGo";
+import { createIssue, deleteIssue, getBoard, getIssue, listBoardLabels, listBoardUsers, type IssuePatch } from "../api/postdareGo";
 import type { Issue, IssuePriority, IssueStatus } from "../api/types";
 import { IssueComments } from "../components/board/IssueComments";
 import { IssueDescriptionField } from "../components/board/IssueDescription";
@@ -17,7 +17,6 @@ import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { useIssueAutosave, type SaveState } from "../hooks/useIssueAutosave";
 import { formatDate } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 interface IssueDraft {
   title: string;
@@ -73,18 +72,17 @@ function SaveIndicator({ state, error }: { state: SaveState; error: string | nul
 export function IssuePage() {
   const { boardId, issueId } = useParams();
   const [searchParams] = useSearchParams();
-  const token = useAuthStore((state) => state.token);
   const isNew = !issueId;
 
   const requestedStatus = searchParams.get("status") ?? "";
   const fallbackStatus: IssueStatus = isIssueStatus(requestedStatus) ? requestedStatus : "backlog";
 
-  const issue = useQuery({ queryKey: ["issue", issueId], queryFn: () => getIssue(issueId!, token), enabled: !isNew });
+  const issue = useQuery({ queryKey: ["issue", issueId], queryFn: () => getIssue(issueId!), enabled: !isNew });
   const loaded = issue.data?.data;
   const boardKeyOwner = loaded?.board_id ?? (boardId ? Number(boardId) : undefined);
   const board = useQuery({
     queryKey: ["board", String(boardKeyOwner ?? "")],
-    queryFn: () => getBoard(boardKeyOwner!, token),
+    queryFn: () => getBoard(boardKeyOwner!),
     enabled: Boolean(boardKeyOwner)
   });
 
@@ -132,15 +130,14 @@ function IssueForm({
   fallbackStatus: IssueStatus;
 }) {
   const navigate = useNavigate();
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const isNew = !loaded;
   const issueId = loaded ? String(loaded.id) : "";
 
-  const users = useQuery({ queryKey: ["board-users"], queryFn: () => listBoardUsers(token) });
+  const users = useQuery({ queryKey: ["board-users"], queryFn: () => listBoardUsers() });
   const boardLabels = useQuery({
     queryKey: ["board-labels", boardID],
-    queryFn: () => listBoardLabels(boardID, token),
+    queryFn: () => listBoardLabels(boardID),
     enabled: Boolean(boardID)
   });
 
@@ -161,7 +158,7 @@ function IssueForm({
   /** Applies an edit to the form and queues the same change for the server.
    *  The two move together so the field the author is looking at and the field
    *  that gets written can never be two different things. */
-  function edit(changes: Partial<IssueDraft>, payload: Record<string, unknown>, immediate = false) {
+  function edit(changes: Partial<IssueDraft>, payload: IssuePatch, immediate = false) {
     setDraft((current) => ({ ...current, ...changes }));
     autosave.queue(payload, { immediate });
   }
@@ -177,8 +174,7 @@ function IssueForm({
           priority: draft.priority,
           labels,
           ...(draft.assignee_id === null ? { clear_assignee: true } : { assignee_id: draft.assignee_id })
-        },
-        token
+        }
       ),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["board-issues"] });
@@ -192,7 +188,7 @@ function IssueForm({
     // The edits stop mattering the moment the issue does, and an unmount that
     // flushed them would PATCH a row that is already gone.
     onMutate: () => autosave.cancel(),
-    mutationFn: () => deleteIssue(issueId, token),
+    mutationFn: () => deleteIssue(issueId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["board-issues"] });
       queryClient.invalidateQueries({ queryKey: ["boards"] });

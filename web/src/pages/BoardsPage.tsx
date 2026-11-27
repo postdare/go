@@ -13,7 +13,6 @@ import { Input } from "../components/ui/input";
 import { Select } from "../components/ui/select";
 import { Textarea } from "../components/ui/textarea";
 import { cn } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 /** Derives ENG from "Engineering" so the key field is usually already right --
  *  it is permanent once the board exists, since it is baked into every issue
@@ -25,7 +24,6 @@ function suggestKey(name: string) {
 }
 
 export function BoardsPage() {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -38,9 +36,9 @@ export function BoardsPage() {
 
   const boards = useQuery({
     queryKey: ["boards", showArchived ? "archived" : "active"],
-    queryFn: () => listBoards(token, { archived: showArchived })
+    queryFn: () => listBoards({ archived: showArchived })
   });
-  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects(token) });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects() });
 
   const create = useMutation({
     mutationFn: () =>
@@ -50,8 +48,7 @@ export function BoardsPage() {
           key: key.trim().toUpperCase(),
           description: description.trim(),
           project_id: projectID ? Number(projectID) : null
-        },
-        token
+        }
       ),
     onSuccess: () => {
       setCreating(false);

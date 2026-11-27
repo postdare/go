@@ -6,11 +6,9 @@ import { Badge, booleanTone } from "../components/ui/badge";
 import { Card, CardContent } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
 import { formatDate, shortCommit } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 export function WebhookEventsPage() {
-  const token = useAuthStore((state) => state.token);
-  const events = useQuery({ queryKey: ["webhook-events"], queryFn: () => listWebhookEvents(token) });
+  const events = useQuery({ queryKey: ["webhook-events"], queryFn: () => listWebhookEvents() });
 
   return (
     <>

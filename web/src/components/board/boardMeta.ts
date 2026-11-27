@@ -7,7 +7,11 @@ type StatusColor = "muted" | "info" | "warning" | "success";
 
 /** The columns, in the order the board reads. The server owns this list; the
  *  constant is the fallback so the board still renders before /issues/meta
- *  answers, and so the column order never depends on map iteration. */
+ *  answers, and so the column order never depends on map iteration.
+ *
+ *  Keeping a copy means it can drift from the server's. `assertIssueMetaMatches`
+ *  is what notices: it compares the copy with what the server says and says so
+ *  in the console when they differ. */
 export const ISSUE_STATUSES: IssueStatus[] = ["backlog", "todo", "in_progress", "done", "canceled"];
 
 export const STATUS_LABELS: Record<IssueStatus, string> = {
@@ -98,4 +102,29 @@ export const PRIORITY_ICON: Record<IssuePriority, LucideIcon> = {
 
 export function isIssueStatus(value: string): value is IssueStatus {
   return (ISSUE_STATUSES as string[]).includes(value);
+}
+
+/** Compares the frontend's copy of the issue vocabulary with the server's.
+ *
+ *  The board's columns and the pickers are built from a constant, because they
+ *  have to render before any request answers and their order must not depend
+ *  on map iteration. The server also publishes what it accepts at
+ *  /issues/meta. This compares the two once, in development, and says so in
+ *  the console when they differ -- so a status added on the server shows up as
+ *  a mismatch here rather than as a board that quietly cannot reach it.
+ *
+ *  It is not a runtime dependency: the board works without it, and the check
+ *  never runs in a production build. */
+export function assertIssueMetaMatches(meta: { statuses: string[]; priorities: string[] }) {
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
+  if (!same(ISSUE_STATUSES, meta.statuses)) {
+    console.warn(
+      `[postdare] The issue statuses on the server (${meta.statuses.join(", ")}) do not match the frontend's (${ISSUE_STATUSES.join(", ")}). Update ISSUE_STATUSES in components/board/boardMeta.ts.`
+    );
+  }
+  if (!same(ISSUE_PRIORITIES, meta.priorities)) {
+    console.warn(
+      `[postdare] The issue priorities on the server (${meta.priorities.join(", ")}) do not match the frontend's (${ISSUE_PRIORITIES.join(", ")}). Update ISSUE_PRIORITIES in components/board/boardMeta.ts.`
+    );
+  }
 }

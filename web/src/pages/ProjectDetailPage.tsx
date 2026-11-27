@@ -23,14 +23,14 @@ export function ProjectDetailPage() {
   const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
-  const project = useQuery({ queryKey: ["project", id], queryFn: () => getProject(id!, token), enabled: Boolean(id) });
-  const tasks = useQuery({ queryKey: ["project-tasks", id], queryFn: () => listDeployTasks(token, { project_id: id, page_size: 10 }), enabled: Boolean(id) });
-  const appLog = useQuery({ queryKey: ["app-log", id], queryFn: () => getAppLog(id!, token), enabled: Boolean(id) });
-  const liveLines = useEventStream(id && token ? streamURL(`/api/v1/projects/${id}/app-logs/stream`, token) : undefined);
-  const deploy = useMutation({ mutationFn: () => triggerDeploy(id!, token), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project-tasks", id] }) });
-  const rollback = useMutation({ mutationFn: () => triggerRollback(id!, token), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project-tasks", id] }) });
+  const project = useQuery({ queryKey: ["project", id], queryFn: () => getProject(id!), enabled: Boolean(id) });
+  const tasks = useQuery({ queryKey: ["project-tasks", id], queryFn: () => listDeployTasks({ project_id: id, page_size: 10 }), enabled: Boolean(id) });
+  const appLog = useQuery({ queryKey: ["app-log", id], queryFn: () => getAppLog(id!), enabled: Boolean(id) });
+  const liveLines = useEventStream(id && token ? streamURL(`/api/v1/projects/${id}/app-logs/stream`) : undefined);
+  const deploy = useMutation({ mutationFn: () => triggerDeploy(id!), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project-tasks", id] }) });
+  const rollback = useMutation({ mutationFn: () => triggerRollback(id!), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["project-tasks", id] }) });
   const remove = useMutation({
-    mutationFn: () => deleteProject(id!, token),
+    mutationFn: () => deleteProject(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["deploy-tasks"] });

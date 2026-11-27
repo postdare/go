@@ -12,7 +12,7 @@ import { useAuthStore } from "../store/auth";
 
 export function ChangePasswordPage() {
   const navigate = useNavigate();
-  const { token, user, setUser } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -34,7 +34,7 @@ export function ChangePasswordPage() {
     }
     setLoading(true);
     try {
-      await changePassword(oldPassword, newPassword, token);
+      await changePassword(oldPassword, newPassword);
       if (user) setUser({ ...user, must_change_password: false });
       setOldPassword("");
       setNewPassword("");

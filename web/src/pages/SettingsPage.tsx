@@ -8,12 +8,10 @@ import { PageHeader } from "../components/PageHeader";
 import { Badge, booleanTone } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { useAuthStore } from "../store/auth";
 
 export function SettingsPage() {
   const navigate = useNavigate();
-  const token = useAuthStore((state) => state.token);
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => getSettings(token) });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => getSettings() });
   const data = settings.data?.data ?? {};
 
   return (

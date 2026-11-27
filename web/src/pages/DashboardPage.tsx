@@ -9,12 +9,10 @@ import { Badge, statusTone } from "../components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
 import { formatDate, shortCommit } from "../lib/utils";
-import { useAuthStore } from "../store/auth";
 
 export function DashboardPage() {
-  const token = useAuthStore((state) => state.token);
-  const summary = useQuery({ queryKey: ["dashboard-summary"], queryFn: () => dashboardSummary(token) });
-  const recent = useQuery({ queryKey: ["recent-deploys"], queryFn: () => recentDeployTasks(token) });
+  const summary = useQuery({ queryKey: ["dashboard-summary"], queryFn: () => dashboardSummary() });
+  const recent = useQuery({ queryKey: ["recent-deploys"], queryFn: () => recentDeployTasks() });
   const data = summary.data?.data;
 
   return (

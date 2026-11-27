@@ -13,7 +13,6 @@ import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import { DialogOverlay } from "../ui/dialog";
 import { cn } from "../../lib/utils";
-import { useAuthStore } from "../../store/auth";
 
 /** The quick composer: a light modal for filing an issue without leaving the
  *  board, with an expand control that hands the same draft to the full page for
@@ -33,10 +32,9 @@ export function IssueComposer({
   onClose: () => void;
   onCreated: () => void;
 }) {
-  const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
-  const users = useQuery({ queryKey: ["board-users"], queryFn: () => listBoardUsers(token) });
-  const boardLabels = useQuery({ queryKey: ["board-labels", boardID], queryFn: () => listBoardLabels(boardID, token) });
+  const users = useQuery({ queryKey: ["board-users"], queryFn: () => listBoardUsers() });
+  const boardLabels = useQuery({ queryKey: ["board-labels", boardID], queryFn: () => listBoardLabels(boardID) });
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -71,8 +69,7 @@ export function IssueComposer({
           priority,
           labels,
           ...(assigneeID === null ? { clear_assignee: true } : { assignee_id: assigneeID })
-        },
-        token
+        }
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["board-issues"] });

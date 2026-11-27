@@ -62,7 +62,7 @@ export function ReportPage() {
   }, [reportId, linked]);
   const report = useQuery({
     queryKey: ["report", reportId, access?.kind ?? "none", access?.kind === "share" ? access.token : ""],
-    queryFn: () => (access?.kind === "share" ? getPublicReport(reportId, access.token) : getReport(reportId, sessionToken)),
+    queryFn: () => (access?.kind === "share" ? getPublicReport(reportId, access.token) : getReport(reportId)),
     enabled: Boolean(reportId && access),
     retry: false
   });

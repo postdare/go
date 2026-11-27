@@ -110,8 +110,8 @@ export function BoardPage() {
   const [composerStatus, setComposerStatus] = useState<IssueStatus>("backlog");
 
   const issuesKey = useMemo(() => ["board-issues", id] as const, [id]);
-  const board = useQuery({ queryKey: ["board", id], queryFn: () => getBoard(id, token), enabled: Boolean(id) });
-  const issues = useQuery({ queryKey: issuesKey, queryFn: () => listBoardIssues(id, token), enabled: Boolean(id) });
+  const board = useQuery({ queryKey: ["board", id], queryFn: () => getBoard(id), enabled: Boolean(id) });
+  const issues = useQuery({ queryKey: issuesKey, queryFn: () => listBoardIssues(id), enabled: Boolean(id) });
 
   // A second person's drag, or a deploy closing an issue, arrives on the board's
   // event stream. The message only names the change, so the board refetches
@@ -119,7 +119,7 @@ export function BoardPage() {
   const refetchTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!id || !token) return;
-    const source = new EventSource(streamURL(`/api/v1/boards/${id}/stream`, token));
+    const source = new EventSource(streamURL(`/api/v1/boards/${id}/stream`));
     source.onmessage = () => {
       window.clearTimeout(refetchTimer.current);
       refetchTimer.current = window.setTimeout(() => {
@@ -158,7 +158,7 @@ export function BoardPage() {
 
   const move = useMutation({
     mutationFn: (input: { issueID: number; status: IssueStatus; after_id?: number; before_id?: number }) =>
-      moveIssue(input.issueID, { status: input.status, after_id: input.after_id, before_id: input.before_id }, token),
+      moveIssue(input.issueID, { status: input.status, after_id: input.after_id, before_id: input.before_id }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: issuesKey })
   });
 
