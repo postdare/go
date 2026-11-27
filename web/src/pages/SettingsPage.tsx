@@ -1,8 +1,9 @@
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck, Smartphone } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
 import { getSettings } from "../api/postdareGo";
+import { PWAInstall } from "../components/PWAInstall";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -26,6 +27,15 @@ export function SettingsPage() {
           </CardHeader>
           <CardContent>
             <Button onClick={() => navigate("/change-password")}>Change password</Button>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle>Install app</CardTitle>
+            <Smartphone className="h-4 w-4 text-muted" />
+          </CardHeader>
+          <CardContent>
+            <PWAInstall variant="card" />
           </CardContent>
         </Card>
         <SettingsCard title="Server" entries={objectEntries(data.server)} />

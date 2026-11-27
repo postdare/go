@@ -1,22 +1,17 @@
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Activity, Boxes, GitBranch, KanbanSquare, LayoutDashboard, LogOut, Moon, Settings, Sun, Webhook } from "lucide-react";
+import { GitBranch, LogOut, Moon, MoreHorizontal, Sun } from "lucide-react";
 
+import { AppMenu } from "../components/AppMenu";
 import { Button } from "../components/ui/button";
 import { Toaster } from "../components/ui/toast";
+import { bottomNavItems, navItems } from "../lib/nav";
 import { cn } from "../lib/utils";
 import { useAuthStore } from "../store/auth";
 
-const navItems = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/projects", label: "Projects", icon: Boxes },
-  { to: "/boards", label: "Boards", icon: KanbanSquare },
-  { to: "/deploy-tasks", label: "Deployments", icon: Activity },
-  { to: "/webhook-events", label: "Webhooks", icon: Webhook },
-  { to: "/settings", label: "Settings", icon: Settings }
-];
-
 export function AppShell() {
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const { user, logout, theme, toggleTheme } = useAuthStore();
 
   return (
@@ -52,12 +47,21 @@ export function AppShell() {
           ))}
         </nav>
       </aside>
+
       <div className="flex min-h-0 flex-1 flex-col md:pl-64">
-        <header className="z-10 flex h-14 shrink-0 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur md:px-6">
-          <div className="flex items-center gap-2 md:hidden">
-            <GitBranch className="h-4 w-4 text-primary" />
-            <span className="font-semibold">Postdare Go</span>
-          </div>
+        <header className="z-10 flex min-h-14 shrink-0 items-center justify-between border-b border-border bg-background/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:min-h-14 md:px-6 md:pt-0">
+          {/* Mobile: brand doubles as the app-menu trigger. */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            className="-mx-1 flex items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-surface-2 md:hidden"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-ink">
+              <GitBranch className="h-4 w-4" />
+            </span>
+            <span className="font-semibold">Postdare</span>
+          </button>
           <div className="hidden text-sm text-muted md:block">{user?.username ?? "admin"}</div>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
@@ -71,29 +75,48 @@ export function AppShell() {
                 navigate("/login");
               }}
               aria-label="Log out"
+              className="hidden md:inline-flex"
             >
               <LogOut className="h-4 w-4" />
             </Button>
           </div>
         </header>
+
         <main className="mx-auto w-full min-h-0 max-w-[1680px] scrollbar-subtle flex-1 overflow-y-auto overflow-x-clip px-4 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:px-6 md:pb-5">
           <Outlet />
         </main>
+
         <Toaster />
-        <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-          {navItems.map((item) => (
+
+        {/* Mobile bottom navigation: four primary destinations + More. */}
+        <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+          {bottomNavItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                cn("flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-muted", isActive && "text-primary")
+                cn(
+                  "flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-muted transition-colors",
+                  isActive && "text-primary"
+                )
               }
             >
               <item.icon className="h-4 w-4" />
               {item.label}
             </NavLink>
           ))}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="More"
+            className="flex h-14 flex-col items-center justify-center gap-1 text-[11px] text-muted transition-colors hover:text-ink"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+            More
+          </button>
         </nav>
+
+        <AppMenu open={menuOpen} onOpenChange={setMenuOpen} />
       </div>
     </div>
   );
