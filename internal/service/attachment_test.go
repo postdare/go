@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,8 +131,8 @@ func TestSaveAttachmentRejectsEmptyAndOversized(t *testing.T) {
 		t.Fatalf("expected ErrAttachmentEmpty, got %v", err)
 	}
 	huge := append(pngBytes(), bytes.Repeat([]byte{0x00}, MaxAttachmentBytes)...)
-	if _, err := svc.SaveAttachment(context.Background(), bytes.NewReader(huge), "huge.png", nil); err == nil {
-		t.Fatal("expected an oversized upload to be refused")
+	if _, err := svc.SaveAttachment(context.Background(), bytes.NewReader(huge), "huge.png", nil); !errors.Is(err, ErrAttachmentTooLarge) {
+		t.Fatalf("expected ErrAttachmentTooLarge, got %v", err)
 	}
 }
 

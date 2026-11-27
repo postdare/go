@@ -24,6 +24,12 @@ var (
 	ErrAttachmentNotFound = errors.New("attachment not found")
 	ErrAttachmentType     = errors.New("attachment must be a PNG, JPEG, GIF or WebP image")
 	ErrAttachmentEmpty    = errors.New("attachment is empty")
+	// ErrAttachmentTooLarge is the one upload failure the caller can act on:
+	// the bytes are over the cap, so the user has to send a smaller image.
+	// Every other failure -- a read error, a directory that cannot be
+	// created, a write that fails, a database that refuses the row -- is the
+	// server's fault and must never be reported as the user's.
+	ErrAttachmentTooLarge = errors.New("attachment is larger than the allowed size")
 )
 
 // MaxAttachmentBytes caps one upload. Screenshots are the case this exists for,
@@ -58,7 +64,7 @@ func (s *Service) SaveAttachment(ctx context.Context, source io.Reader, filename
 		return nil, ErrAttachmentEmpty
 	}
 	if len(data) > MaxAttachmentBytes {
-		return nil, fmt.Errorf("attachment is larger than %dMB", MaxAttachmentBytes>>20)
+		return nil, fmt.Errorf("%w: %d bytes exceeds the %d byte limit", ErrAttachmentTooLarge, len(data), MaxAttachmentBytes)
 	}
 	contentType := sniffImageType(data)
 	extension := model.AttachmentExtension(contentType)

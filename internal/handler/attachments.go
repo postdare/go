@@ -32,12 +32,18 @@ func (h *Handler) UploadAttachment(c *gin.Context) {
 	attachment, err := h.Service.SaveAttachment(c.Request.Context(), file, filename, currentUserID(c))
 	if err != nil {
 		switch {
+		case errors.Is(err, service.ErrAttachmentTooLarge):
+			util.Error(c, http.StatusRequestEntityTooLarge, "ATTACHMENT_TOO_LARGE", err.Error(), nil)
 		case errors.Is(err, service.ErrAttachmentType):
 			util.Error(c, http.StatusUnsupportedMediaType, "ATTACHMENT_TYPE_UNSUPPORTED", err.Error(), nil)
 		case errors.Is(err, service.ErrAttachmentEmpty):
 			util.Error(c, http.StatusUnprocessableEntity, "ATTACHMENT_EMPTY", "The uploaded file is empty", nil)
 		default:
-			util.Error(c, http.StatusRequestEntityTooLarge, "ATTACHMENT_TOO_LARGE", err.Error(), nil)
+			// Everything left is the server's own failure -- a disk that will not
+			// take the bytes, a database that will not take the row. Telling the
+			// user their image is too large would send them off to shrink a
+			// picture that was never the problem.
+			util.Error(c, http.StatusInternalServerError, "ATTACHMENT_UPLOAD_FAILED", "Failed to store the uploaded file", nil)
 		}
 		return
 	}
