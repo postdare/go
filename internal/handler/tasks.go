@@ -16,9 +16,6 @@ func (h *Handler) CreateProjectDeployTask(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.allowMCPMutation(c) {
-		return
-	}
 	trigger := model.TriggerManual
 	if middleware.IsMCP(c) {
 		trigger = model.TriggerMCP
@@ -34,9 +31,6 @@ func (h *Handler) CreateProjectDeployTask(c *gin.Context) {
 func (h *Handler) CreateProjectRollbackTask(c *gin.Context) {
 	project, ok := h.loadProject(c)
 	if !ok {
-		return
-	}
-	if !h.allowMCPMutation(c) {
 		return
 	}
 	task, err := h.Service.CreateDeployTask(c.Request.Context(), project, model.TriggerRollback, nil)

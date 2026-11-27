@@ -42,9 +42,6 @@ func (h *Handler) CreateIssueComment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if !h.allowMCPMutation(c) {
-		return
-	}
 	var payload struct {
 		Body string `json:"body"`
 	}
@@ -64,9 +61,6 @@ func (h *Handler) CreateIssueComment(c *gin.Context) {
 func (h *Handler) UpdateIssueComment(c *gin.Context) {
 	comment, ok := h.loadComment(c)
 	if !ok {
-		return
-	}
-	if !h.allowMCPMutation(c) {
 		return
 	}
 	if !h.mayWriteComment(c, comment) {
@@ -91,9 +85,6 @@ func (h *Handler) UpdateIssueComment(c *gin.Context) {
 func (h *Handler) DeleteIssueComment(c *gin.Context) {
 	comment, ok := h.loadComment(c)
 	if !ok {
-		return
-	}
-	if !h.allowMCPMutation(c) {
 		return
 	}
 	if !h.mayWriteComment(c, comment) {

@@ -7,8 +7,10 @@ python3 is installed, which is the same place the deploy stages run.
 Auth resolves in one order, and the difference matters operationally:
 
   1. POSTDARE_GO_API_TOKEN  -- the MCP token. Accepted on every /api/v1 route,
-     but the backend treats the caller as the "mcp" actor, so deploy and
-     rollback stay blocked unless mcp.allow_mutation_tools is true.
+     but the backend treats the caller as the "mcp" actor, so every write stays
+     blocked unless mcp.allow_mutation_tools is true and the request carries
+     its confirmation. This client sends the confirmation on every write, so
+     one command works under either credential.
   2. POSTDARE_GO_USERNAME + POSTDARE_GO_PASSWORD -- exchanged at /auth/login for
      a JWT, cached on disk until it expires. A JWT is an ordinary user, so it is
      not subject to the mutation gate.
@@ -203,6 +205,23 @@ class Client:
     # -- transport -------------------------------------------------------- #
 
     def request(self, method, path, params=None, body=None):
+        """Send one request.
+
+        A write carries its confirmation automatically. The MCP token needs
+        one on every write; a JWT ignores it. Sending it either way keeps one
+        command working under both credentials, and it saves every caller
+        from having to remember which kind of write it is making.
+
+        The confirmation rides in the query string rather than the body. A body
+        field would be read by the handler as part of the payload, and
+        PATCH /settings binds every key it is given into a stored setting --
+        so a stray "confirm" would end up saved as one. The query string is
+        also the only place the confirmation can go on a multipart upload,
+        whose body is the file.
+        """
+        if method in ("POST", "PATCH", "PUT", "DELETE"):
+            params = dict(params or {})
+            params["confirm"] = "true"
         try:
             return self._raw(method, path, params=params, body=body)
         except ApiError as err:
@@ -267,6 +286,9 @@ class Client:
         urllib has no multipart encoder. The images this endpoint takes are few
         and small, so the body is assembled here rather than adding a dependency
         to a script that has to run on a bare host.
+
+        The confirmation rides in the query string: the body here is the file,
+        so there is no JSON field to put it in.
         """
         size = os.path.getsize(file_path)
         if size > MAX_ATTACHMENT_BYTES:
@@ -292,8 +314,8 @@ class Client:
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "Authorization": "Bearer " + self.token(),
         }
-        req = urllib.request.Request(self.base_url + API_PREFIX + path, data=body,
-                                     headers=headers, method="POST")
+        req = urllib.request.Request(self.base_url + API_PREFIX + path + "?confirm=true",
+                                     data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read())
@@ -512,9 +534,8 @@ def cmd_projects(client, args):
 def cmd_deploy(client, args):
     require_yes(args, "trigger a deploy")
     pid = client.resolve_project(args.project)
-    # confirm=true is ignored for a JWT and required for the MCP token; sending
-    # it always keeps one command working under both credentials.
-    payload = client.request("POST", f"/projects/{pid}/deploy-tasks", body={"confirm": True})
+    # The client adds the confirmation the MCP token needs; a JWT ignores it.
+    payload = client.request("POST", f"/projects/{pid}/deploy-tasks", body={})
     emit(payload, args)
     if args.watch:
         _watch(client, payload["data"]["id"], args)
@@ -523,7 +544,7 @@ def cmd_deploy(client, args):
 def cmd_rollback(client, args):
     require_yes(args, "trigger a rollback")
     pid = client.resolve_project(args.project)
-    payload = client.request("POST", f"/projects/{pid}/rollback-tasks", body={"confirm": True})
+    payload = client.request("POST", f"/projects/{pid}/rollback-tasks", body={})
     emit(payload, args)
     if args.watch:
         _watch(client, payload["data"]["id"], args)
@@ -547,7 +568,7 @@ def cmd_tasks(client, args):
         _emit_log(payload, args)
     elif args.action == "cancel":
         require_yes(args, "cancel a task")
-        emit(client.request("POST", f"/deploy-tasks/{args.task_id}/cancel"), args)
+        emit(client.request("POST", f"/deploy-tasks/{args.task_id}/cancel", body={}), args)
     elif args.action == "analyze":
         emit(client.request("GET", f"/deploy-tasks/{args.task_id}/analysis"), args)
     elif args.action == "watch":
@@ -651,19 +672,16 @@ def cmd_issues(client, args):
         emit(client.request("GET", f"/issues/{args.issue_id}"), args)
     elif args.action == "create":
         require_yes(args, "create an issue")
-        # confirm is ignored for a JWT and required for the MCP token, so sending
-        # it always keeps one command working under both credentials.
-        body = dict(load_json_arg(args.data), confirm=True)
-        emit(client.request("POST", f"/boards/{client.resolve_board(args.board)}/issues", body=body), args)
+        emit(client.request("POST", f"/boards/{client.resolve_board(args.board)}/issues",
+                            body=load_json_arg(args.data)), args)
     elif args.action == "update":
         require_yes(args, "update an issue")
-        body = dict(load_json_arg(args.data), confirm=True)
-        emit(client.request("PATCH", f"/issues/{args.issue_id}", body=body), args)
+        emit(client.request("PATCH", f"/issues/{args.issue_id}", body=load_json_arg(args.data)), args)
     elif args.action == "move":
         require_yes(args, "move an issue")
         # Neighbours rather than an index: the server resolves the drop against
         # the board as it is now, not as the caller last saw it.
-        body = {"status": args.status, "after_id": args.after, "before_id": args.before, "confirm": True}
+        body = {"status": args.status, "after_id": args.after, "before_id": args.before}
         emit(client.request("POST", f"/issues/{args.issue_id}/move",
                             body={k: v for k, v in body.items() if v is not None}), args)
     elif args.action == "delete":

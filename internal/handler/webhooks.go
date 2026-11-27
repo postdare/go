@@ -1,14 +1,11 @@
 package handler
 
 import (
-	"bytes"
 	"crypto/subtle"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
 	"github.com/hellodeveye/postdare-go/internal/webhook"
@@ -118,27 +115,4 @@ func (h *Handler) handleWebhook(c *gin.Context, provider string, parser webhook.
 	dbEvent.Handled = true
 	_ = h.DB.Create(&dbEvent).Error
 	util.Accepted(c, gin.H{"handled": true, "task": maskTask(*task)})
-}
-
-func (h *Handler) allowMCPMutation(c *gin.Context) bool {
-	if !middleware.IsMCP(c) {
-		return true
-	}
-	if !h.Config.MCP.AllowMutationTools {
-		util.Error(c, http.StatusForbidden, "MCP_MUTATION_DISABLED", "MCP mutation tools are disabled", nil)
-		return false
-	}
-	var payload struct {
-		Confirm bool `json:"confirm"`
-	}
-	if c.Request.Body != nil {
-		raw, _ := c.GetRawData()
-		c.Request.Body = io.NopCloser(bytes.NewReader(raw))
-		_ = json.Unmarshal(raw, &payload)
-	}
-	if !payload.Confirm {
-		util.Error(c, http.StatusUnprocessableEntity, "CONFIRM_REQUIRED", "confirm=true is required for MCP mutation tools", nil)
-		return false
-	}
-	return true
 }

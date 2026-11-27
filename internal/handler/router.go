@@ -32,6 +32,11 @@ func RegisterRoutes(r *gin.Engine, h *Handler) {
 
 	secured := api.Group("")
 	secured.Use(middleware.Auth(h.Config))
+	// The MCP token is accepted on every route below, so the gate that decides
+	// which of them it may use has to sit here rather than in the handlers.
+	// Every write route is gated by this one line, so a route added tomorrow
+	// is gated the day it lands.
+	secured.Use(middleware.MCPMutationGate(h.Config))
 	secured.GET("/auth/me", h.Me)
 	secured.POST("/auth/logout", h.Logout)
 	secured.PUT("/auth/password", h.ChangePassword)

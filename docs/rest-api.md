@@ -340,3 +340,21 @@ Lists support `page`, `page_size`, `sort`, and resource-specific filters such as
 | POST | `/mcp` | MCP Streamable HTTP transport |
 
 `/mcp` sits next to the REST API rather than under `/api/v1`, because an MCP client is pointed at one URL. It exists only when `mcp.enabled` is true, takes the MCP API token only (a user JWT is refused), and answers JSON rather than an SSE stream. See `docs/mcp.md`.
+
+### Writes with the MCP token
+
+The MCP API token is accepted on every `/api/v1` route, so every write route is behind the mutation gate — not only the ones the MCP tools expose.
+
+| Condition | Answer |
+| --- | --- |
+| `mcp.allow_mutation_tools=false` | `403` with code `MCP_MUTATION_DISABLED`; nothing is written |
+| `mcp.allow_mutation_tools=true`, no confirmation | `422` with code `CONFIRM_REQUIRED`; nothing is written |
+| `mcp.allow_mutation_tools=true`, confirmation given | The request reaches the handler |
+
+The confirmation is `{"confirm": true}` in a JSON body, or `?confirm=true` in the query string. The query form is what `POST /attachments` uses: it is a multipart upload, so its body is the file and cannot carry a JSON field.
+
+```http
+POST /api/v1/attachments?confirm=true
+```
+
+A signed-in person is never asked for a confirmation. Reads are never gated, including the SSE endpoints that take the token as `?access_token=`.

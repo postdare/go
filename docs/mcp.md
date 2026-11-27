@@ -123,6 +123,20 @@ Every mutation tool call must still pass `confirm`:
 
 Read tools are not affected: with the flag off, `list_boards` and `get_issue` still answer, and only the write is refused (`MCP_MUTATION_DISABLED`).
 
+### The gate covers the whole REST surface
+
+The switch governs every write the token could make, not only the ones the MCP tools happen to expose. The token is accepted on every `/api/v1` route, so the gate sits on that whole group rather than in the handlers that serve the mutation tools. An MCP caller asking for `DELETE /api/v1/issues/1` with the switch off is refused with `403 MCP_MUTATION_DISABLED`, and the issue is still there.
+
+With the switch on, a write that carries no confirmation is refused with `422 CONFIRM_REQUIRED`, whichever endpoint it names.
+
+The confirmation travels in the JSON body — that is what the tools send — or in the `?confirm=true` query string. The query form is there for the one endpoint whose body cannot carry a JSON field: `POST /api/v1/attachments` is a multipart upload, so the file is the body and the confirmation rides beside it.
+
+```http
+POST /api/v1/attachments?confirm=true
+```
+
+A signed-in person is never asked for a confirmation. The gate reads the token's actor, and a user JWT is a different actor.
+
 ## Resources
 
 Two URIs are fixed resources; the rest are templates a client fills in before reading. `resources/list` returns the fixed pair, `resources/templates/list` the templates.

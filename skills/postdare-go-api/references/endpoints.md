@@ -43,8 +43,15 @@ Authorization: Bearer <token>
 
 两种 token 走同一个中间件，先比对 MCP token（constant-time），不匹配再按 JWT 解析：
 
-- **MCP token** —— `mcp.api_token`。仅当 `mcp.enabled: true` 时被接受。actor = `mcp`，触发部署/回滚**以及 issue 的增改移动**受 `mcp.allow_mutation_tools` 与请求体 `confirm: true` 双重限制（读接口不受限）。
+- **MCP token** —— `mcp.api_token`。仅当 `mcp.enabled: true` 时被接受。actor = `mcp`，**所有写接口**（不只是 MCP 工具暴露的那几个）都受 `mcp.allow_mutation_tools` 与确认 `confirm: true` 双重限制（读接口不受限）。闸门是 secured 组上的一个中间件，所以不存在“某个 handler 忘了调用”的漏网之鱼。
 - **用户 JWT** —— `POST /auth/login` 换取，有效期 `jwt.expire_hours`（默认 72h）。actor = `user`，不受 mutation 闸门限制。
+
+确认有两种写法，二选一：
+
+- 请求体 JSON 字段 `{"confirm": true}` —— MCP 工具用的就是这种；
+- 查询参数 `?confirm=true` —— `POST /attachments` 是 multipart 上传，body 就是文件，装不下 JSON 字段，只能走这里。
+
+`postdare.py` 对每个写请求自动带上查询参数形式的确认，所以一条命令在 MCP token 和 JWT 下都能用。
 
 SSE 的 `/stream` 路由允许把 token 放在 `?access_token=`，因为浏览器 `EventSource` 不能设置请求头。
 
@@ -253,8 +260,8 @@ DELETE 在项目还有 `pending`/`running` 任务时返回 `409`；物理的部�
 | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | 缺失或非法 bearer；JWT 过期后重新登录 |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | 先改密码 |
-| `MCP_MUTATION_DISABLED` | 403 | MCP token 的写操作被闸门挡下（部署/回滚/issue 增改移动） |
-| `CONFIRM_REQUIRED` | 422 | MCP token 的写操作请求体缺 `confirm: true` |
+| `MCP_MUTATION_DISABLED` | 403 | MCP token 的写操作被闸门挡下（`mcp.allow_mutation_tools=false`） |
+| `CONFIRM_REQUIRED` | 422 | MCP token 的写操作缺确认（请求体 `confirm: true` 或 `?confirm=true`） |
 | `MCP_TOKEN_REQUIRED` | 403 | `/mcp` 端点不收用户 JWT |
 | `PROJECT_NOT_FOUND` | 404 | id 不存在 |
 | `INVALID_PROJECT` | 400/422 | 请求体不合法或字段校验失败，看 `message` |
