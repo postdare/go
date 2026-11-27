@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -636,19 +637,40 @@ func TestJWTUserIsNotAffectedByTheMCPMutationGate(t *testing.T) {	fixture := set
 // closeNotifyRecorder is a ResponseRecorder that also tells gin when the
 // client has gone away. gin needs that to hold an SSE connection open, and
 // the plain recorder does not implement it.
+//
+// It also reports when the stream opened. gin's Stream asks the writer for
+// its CloseNotify channel before it writes anything, and the stream handler
+// sets the event-stream headers before it calls Stream -- so that call is
+// the point where the headers are already on the recorder.
+//
+// That makes it a safe signal to wait on, and it is a signal rather than a
+// poll: the recorder's header map has no lock of its own, so reading it
+// from the test's goroutine while the handler is writing it is a data race.
+// The header is read here instead, in the handler's own goroutine, and the
+// content type is published through the channel -- a channel receive orders
+// the write ahead of the read, so the test can look at it safely.
 type closeNotifyRecorder struct {
 	*httptest.ResponseRecorder
-	closed chan bool
+	closed      chan bool
+	streamOpen  chan struct{}
+	openOnce    sync.Once
+	contentType string
 }
 
 func newCloseNotifyRecorder() *closeNotifyRecorder {
 	return &closeNotifyRecorder{
 		ResponseRecorder: httptest.NewRecorder(),
 		closed:           make(chan bool),
+		streamOpen:       make(chan struct{}),
 	}
 }
 
 func (r *closeNotifyRecorder) CloseNotify() <-chan bool {
+	r.openOnce.Do(func() {
+		// Read in the handler's goroutine, where the header was written.
+		r.contentType = r.ResponseRecorder.Header().Get("Content-Type")
+		close(r.streamOpen)
+	})
 	return r.closed
 }
 
@@ -677,26 +699,41 @@ func TestSSEStreamWithMCPTokenInTheQueryStringStillOpens(t *testing.T) {
 		close(done)
 	}()
 
+	// Wait for the stream to open on the recorder's own signal. Polling the
+	// header instead would read the recorder's header map while the handler
+	// is writing it, which is a data race.
 	deadline := time.After(5 * time.Second)
-	for recorder.Header().Get("Content-Type") != "text/event-stream" {
-		select {
-		case <-done:
-			t.Fatalf("the stream handler returned instead of holding the connection open: %d %s",
-				recorder.Code, recorder.Body.String())
-		case <-deadline:
-			t.Fatalf("the stream never opened: %d %s", recorder.Code, recorder.Body.String())
-		case <-time.After(10 * time.Millisecond):
+	select {
+	case <-recorder.streamOpen:
+	case <-done:
+		// The handler is finished, so the recorder can be read safely here.
+		if recorder.Code == http.StatusForbidden {
+			t.Fatalf("the gate refused a read: %d %s", recorder.Code, recorder.Body.String())
 		}
+		t.Fatalf("the stream handler returned instead of holding the connection open: %d %s",
+			recorder.Code, recorder.Body.String())
+	case <-deadline:
+		// The handler is still writing to the recorder, so let it finish
+		// before reading anything back out of it.
+		cancel()
+		<-done
+		t.Fatalf("the stream never opened: %d %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder.Code == http.StatusForbidden {
-		t.Fatalf("the gate refused a read: %d %s", recorder.Code, recorder.Body.String())
+	if got := recorder.contentType; got != "text/event-stream" {
+		t.Fatalf("the stream answered with %q, want text/event-stream", got)
 	}
 
 	// Let the handler finish rather than leaking a goroutine past the test.
+	// The recorder is only read after this, because the handler is writing
+	// to it until it returns.
 	cancel()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the stream handler did not return after the request was cancelled")
+	}
+
+	if recorder.Code == http.StatusForbidden {
+		t.Fatalf("the gate refused a read: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
