@@ -3,7 +3,7 @@ WEB_DIST := internal/webui/dist
 LDFLAGS := -X main.version=$(VERSION)
 PREFIX ?= /opt/postdare-go
 
-.PHONY: web build release test install-scripts
+.PHONY: web build release test test-race install-scripts
 
 web:
 	cd web && npm ci && npm run build
@@ -24,6 +24,14 @@ release: web
 test:
 	go vet ./...
 	go test ./...
+
+# The race detector needs cgo, so it cannot run where CGO_ENABLED=0 is set
+# (the release builds do, but they are not the test environment). The race
+# run is a separate target rather than part of `test` because it is the
+# slower half of the loop: it is the check that catches a data race, and
+# `test` stays the fast path. See AGENTS.md for what each target covers.
+test-race:
+	go test -race -count=1 ./...
 
 # Capture scripts ship with the binary that reads their output, so a release can
 # install both and the pair never drifts. Machine-specific settings stay out of

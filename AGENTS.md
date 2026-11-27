@@ -18,11 +18,16 @@ go run . serve    # defaults to SQLite
 go run . mcp      # needs POSTDARE_GO_BASE_URL + POSTDARE_GO_API_TOKEN env
 go test ./...                # uses sqlite; NO MySQL required
 go vet ./...                 # only static check configured
+make test                    # go vet ./... && go test ./...
+make test-race               # go test -race -count=1 ./...
 ```
 
 - Config path override: `POSTDARE_GO_CONFIG=/path/to/config.yaml`.
 - `go test ./...` is safe to run anywhere — tests use in-memory/temp sqlite, never MySQL. Don't skip backend tests assuming a DB is required.
 - No CI workflows, linter config, or pre-commit hooks. The full backend verification loop is `go vet ./... && go test ./...` from the repository root, or `make test`.
+- **Two test targets, two jobs.** `make test` (`go vet ./... && go test ./...`) is the fast path: it is the loop to run while working, and it answers "does it compile, vet cleanly, and pass?". `make test-race` (`go test -race -count=1 ./...`) is the separate check that answers "is there a data race?", and it is the one that has to be run before calling a change done — a test can be green and still be racing. `-count=1` defeats the test cache, so the run is always real.
+- **Why `-race` is not inside `make test`:** it needs cgo (`-race requires cgo; enable cgo by setting CGO_ENABLED=1`), so it cannot run in an environment that sets `CGO_ENABLED=0`, and it roughly triples the wall time of the suite. Keeping it separate means the fast path stays available everywhere, and the race run is a deliberate step rather than something that happens by accident.
+- **A `-race` run that only covers one package is not a race run.** A data race in `internal/handler` was invisible for a whole batch because the checks only ran `-race` on `internal/service`. The target is `go test -race -count=1 ./...` — every package.
 - `db.Open` runs GORM `AutoMigrate` and seeds the default admin on first boot. Without `POSTDARE_GO_ADMIN_PASSWORD`, the initial admin password is randomly generated, printed once in startup logs, and must be changed after first login.
 - On startup, `ReconcileInterruptedTasks` marks any `pending`/`running` tasks as `failed` ("task interrupted by server restart").
 - Runtime/secret values (`jwt.secret`, `mcp.api_token`, `database.dsn`, deploy timeouts, `log_dir`) come only from `config.yaml` and need a restart. `PATCH /api/v1/settings` stores non-runtime metadata only.
