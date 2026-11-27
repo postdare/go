@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { listProjects, triggerDeploy } from "../api/postdareGo";
 import { PageHeader } from "../components/PageHeader";
-import { Badge } from "../components/ui/badge";
+import { Badge, booleanTone } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
@@ -54,7 +54,7 @@ export function ProjectsPage() {
                     <Td>{project.git_provider}</Td>
                     <Td>{project.branch}</Td>
                     <Td>
-                      <Badge tone={project.auto_deploy_enabled ? "success" : "default"}>{project.auto_deploy_enabled ? "enabled" : "disabled"}</Badge>
+                      <Badge tone={booleanTone(project.auto_deploy_enabled)}>{project.auto_deploy_enabled ? "enabled" : "disabled"}</Badge>
                     </Td>
                     <Td>{formatDate(project.updated_at)}</Td>
                     <Td>
@@ -90,7 +90,7 @@ export function ProjectsPage() {
                     </Link>
                     <div className="truncate text-xs text-muted">{project.project_key}</div>
                   </div>
-                  <Badge tone={project.auto_deploy_enabled ? "success" : "default"}>{project.auto_deploy_enabled ? "enabled" : "disabled"}</Badge>
+                  <Badge tone={booleanTone(project.auto_deploy_enabled)}>{project.auto_deploy_enabled ? "enabled" : "disabled"}</Badge>
                 </div>
                 <div className="mt-2 text-xs text-muted">
                   {project.git_provider} · {project.branch} · Updated {formatDate(project.updated_at)}

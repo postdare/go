@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { listWebhookEvents } from "../api/postdareGo";
 import { PageHeader } from "../components/PageHeader";
-import { Badge } from "../components/ui/badge";
+import { Badge, booleanTone } from "../components/ui/badge";
 import { Card, CardContent } from "../components/ui/card";
 import { Table, Td, Th } from "../components/ui/table";
 import { formatDate, shortCommit } from "../lib/utils";
@@ -41,10 +41,10 @@ export function WebhookEventsPage() {
                     <Td>{event.branch ?? "—"}</Td>
                     <Td className="font-mono text-xs">{shortCommit(event.commit_id)}</Td>
                     <Td>
-                      <Badge tone={event.signature_valid ? "success" : "failed"}>{event.signature_valid ? "valid" : "invalid"}</Badge>
+                      <Badge tone={booleanTone(event.signature_valid, "failed")}>{event.signature_valid ? "valid" : "invalid"}</Badge>
                     </Td>
                     <Td>
-                      <Badge tone={event.handled ? "success" : "default"}>{event.handled ? "handled" : "ignored"}</Badge>
+                      <Badge tone={booleanTone(event.handled)}>{event.handled ? "handled" : "ignored"}</Badge>
                     </Td>
                     <Td className="max-w-[240px] truncate text-muted">{event.ignored_reason || "—"}</Td>
                     <Td>{formatDate(event.created_at)}</Td>
@@ -59,8 +59,8 @@ export function WebhookEventsPage() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-medium text-ink">{event.provider}</span>
                   <div className="flex flex-wrap justify-end gap-1.5">
-                    <Badge tone={event.signature_valid ? "success" : "failed"}>{event.signature_valid ? "valid" : "invalid"}</Badge>
-                    <Badge tone={event.handled ? "success" : "default"}>{event.handled ? "handled" : "ignored"}</Badge>
+                    <Badge tone={booleanTone(event.signature_valid, "failed")}>{event.signature_valid ? "valid" : "invalid"}</Badge>
+                    <Badge tone={booleanTone(event.handled)}>{event.handled ? "handled" : "ignored"}</Badge>
                   </div>
                 </div>
                 <div className="mt-1 truncate text-sm text-ink">

@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { getSettings } from "../api/postdareGo";
 import { PWAInstall } from "../components/PWAInstall";
 import { PageHeader } from "../components/PageHeader";
-import { Badge } from "../components/ui/badge";
+import { Badge, booleanTone } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { useAuthStore } from "../store/auth";
@@ -50,7 +50,7 @@ export function SettingsPage() {
             {objectEntries(data.mcp).map(([key, value]) => (
               <div key={key} className="flex items-center justify-between gap-4 border-b border-border pb-2 last:border-0 last:pb-0">
                 <span className="text-sm text-muted">{key}</span>
-                {typeof value === "boolean" ? <Badge tone={value ? "success" : "default"}>{String(value)}</Badge> : <span className="break-all text-right text-sm text-ink">{String(value ?? "—")}</span>}
+                {typeof value === "boolean" ? <Badge tone={booleanTone(value)}>{String(value)}</Badge> : <span className="break-all text-right text-sm text-ink">{String(value ?? "—")}</span>}
               </div>
             ))}
           </CardContent>

@@ -2,6 +2,9 @@ import { CheckCircle2, Circle, CircleDashed, CircleDot, Minus, Signal, SignalHig
 
 import type { IssuePriority, IssueStatus } from "../../api/types";
 
+/** The colours a status can be drawn in. */
+type StatusColor = "muted" | "info" | "warning" | "success";
+
 /** The columns, in the order the board reads. The server owns this list; the
  *  constant is the fallback so the board still renders before /issues/meta
  *  answers, and so the column order never depends on map iteration. */
@@ -15,16 +18,6 @@ export const STATUS_LABELS: Record<IssueStatus, string> = {
   canceled: "Canceled"
 };
 
-/** Column accents double as the status dot. Status is never carried by colour
- *  alone — every column and card shows the status in text beside it. */
-export const STATUS_DOT: Record<IssueStatus, string> = {
-  backlog: "bg-muted",
-  todo: "bg-info",
-  in_progress: "bg-warning",
-  done: "bg-success",
-  canceled: "bg-muted"
-};
-
 /** The glyph a status carries in the pickers, so a column is recognisable
  *  before its label is read -- and still labelled, never colour alone. */
 export const STATUS_ICON: Record<IssueStatus, LucideIcon> = {
@@ -35,13 +28,42 @@ export const STATUS_ICON: Record<IssueStatus, LucideIcon> = {
   canceled: XCircle
 };
 
-export const STATUS_TEXT: Record<IssueStatus, string> = {
-  backlog: "text-muted",
-  todo: "text-info",
-  in_progress: "text-warning",
-  done: "text-success",
-  canceled: "text-muted"
+/** The colour a status is drawn in.
+ *
+ *  One fact, stated once: the dot in a column header and the text beside it
+ *  are the same colour, so the two presentations cannot drift apart. */
+export const STATUS_COLOR: Record<IssueStatus, StatusColor> = {
+  backlog: "muted",
+  todo: "info",
+  in_progress: "warning",
+  done: "success",
+  canceled: "muted"
 };
+
+/** How a colour is drawn: as the text of a label, or as the dot beside one.
+ *  Status is never carried by colour alone -- every column and card shows the
+ *  status in words next to it. */
+const AS_TEXT: Record<StatusColor, string> = {
+  muted: "text-muted",
+  info: "text-info",
+  warning: "text-warning",
+  success: "text-success"
+};
+
+const AS_DOT: Record<StatusColor, string> = {
+  muted: "bg-muted",
+  info: "bg-info",
+  warning: "bg-warning",
+  success: "bg-success"
+};
+
+export const STATUS_TEXT: Record<IssueStatus, string> = Object.fromEntries(
+  Object.entries(STATUS_COLOR).map(([status, color]) => [status, AS_TEXT[color]])
+) as Record<IssueStatus, string>;
+
+export const STATUS_DOT: Record<IssueStatus, string> = Object.fromEntries(
+  Object.entries(STATUS_COLOR).map(([status, color]) => [status, AS_DOT[color]])
+) as Record<IssueStatus, string>;
 
 export const ISSUE_PRIORITIES: IssuePriority[] = ["urgent", "high", "medium", "low", "none"];
 

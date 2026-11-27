@@ -82,9 +82,9 @@ export function ReportBody({ report }: { report: Report }) {
             {conclusionLabel(report.conclusion)}
           </h2>
           <div className="risk-counts" aria-label="Issue counts">
-            <RiskCount label="High" count={counts.high} tone="danger" />
-            <RiskCount label="Medium" count={counts.medium} tone="warning" />
-            <RiskCount label="Low" count={counts.low} tone="info" />
+            <RiskCount label="High" count={counts.high} severity="high" />
+            <RiskCount label="Medium" count={counts.medium} severity="medium" />
+            <RiskCount label="Low" count={counts.low} severity="low" />
           </div>
         </div>
         <p className="report-summary-text">{report.summary || report.error_message || "No summary was provided."}</p>
@@ -344,7 +344,7 @@ function IssueRow({ issue }: { issue: ReportIssue }) {
       {/* The severity sits on the title line: in its own column it left a tall
           empty gutter beside everything below the badge. */}
       <div className="issue-head">
-        <Badge tone={issue.severity === "high" ? "failed" : issue.severity === "medium" ? "pending" : "running"}>{issue.severity}</Badge>
+        <Badge tone={issue.severity}>{issue.severity}</Badge>
         <h3>{issue.title}</h3>
       </div>
       {/* With an excerpt the path sits on its header and the line in its gutter,
@@ -477,11 +477,19 @@ function IssueFacts({ issue }: { issue: ReportIssue }) {
   );
 }
 
-function RiskCount({ label, count, tone }: { label: string; count: number; tone: string }) {
-  const colors: Record<string, string> = { danger: "bg-danger", warning: "bg-warning", info: "bg-info" };
+/** The dot beside a severity count, in the same colour the severity's badge is
+ *  drawn in -- a high finding is red wherever it is counted and wherever it is
+ *  named. */
+const SEVERITY_DOT: Record<ReportIssue["severity"], string> = {
+  high: "bg-danger",
+  medium: "bg-warning",
+  low: "bg-info"
+};
+
+function RiskCount({ label, count, severity }: { label: string; count: number; severity: ReportIssue["severity"] }) {
   return (
     <div className={`risk-count${count === 0 ? " risk-count-empty" : ""}`}>
-      <span className={`risk-dot ${colors[tone]}`} /><strong>{count}</strong><span>{label}</span>
+      <span className={`risk-dot ${SEVERITY_DOT[severity]}`} /><strong>{count}</strong><span>{label}</span>
     </div>
   );
 }
