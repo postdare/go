@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
+	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
@@ -226,6 +227,27 @@ func setupMCPGateFixture(t *testing.T, allowMutations bool) *mcpGateFixture {
 	}
 }
 
+// gateExemptRoutes returns the routes the MCP write gate does not close.
+//
+// The list comes from the middleware itself, so the sweep and the gate can
+// never disagree about what is exempt. That is also why the set is pinned by
+// its own test: a gate that quietly exempted a third route would leave the
+// sweep green, so TestMCPGateExemptsOnlyTheHarmlessAuthRoutes asserts the
+// exact contents and the exact size.
+//
+// The exempt routes are not "writes the sweep skips". They are routes with
+// their own asserted behaviour -- see TestTheExemptAuthRoutesAnswerAsTheyDid
+// BeforeTheGate.
+func gateExemptRoutes() map[string]string {
+	return middleware.GateExemptRoutes()
+}
+
+// isGateExemptRoute reports whether the route is one the gate does not close.
+func isGateExemptRoute(route routeSpec) bool {
+	_, exempt := gateExemptRoutes()[route.method+" "+route.path]
+	return exempt
+}
+
 // securedWriteRoutes returns every write route the router serves under
 // /api/v1 that requires a bearer token.
 //
@@ -234,6 +256,10 @@ func setupMCPGateFixture(t *testing.T, allowMutations bool) *mcpGateFixture {
 // a route on the secured group answers 401 without a token, and a route on the
 // public group does not. That keeps the test from carrying a hand-maintained
 // list of what is and is not public.
+//
+// The list is every secured write route, exempt ones included: the sweep
+// needs to see the whole surface so it can assert that the exempt set is
+// exactly the two routes it expects and no more.
 //
 // /mcp is not part of the REST surface: it is the MCP transport itself, mounted
 // on its own group outside /api/v1, and its tool calls re-enter the REST API
@@ -363,14 +389,14 @@ func callSweep(t *testing.T, fixture *mcpGateFixture, method string, path string
 
 // counts is the state of the tables a write endpoint would touch.
 type gateCounts struct {
-	projects   int64
-	boards     int64
-	issues     int64
-	comments   int64
+	projects    int64
+	boards      int64
+	issues      int64
+	comments    int64
 	attachments int64
-	tasks      int64
-	reports    int64
-	settings   int64
+	tasks       int64
+	reports     int64
+	settings    int64
 }
 
 func snapshotCounts(t *testing.T, db *gorm.DB) gateCounts {
@@ -463,8 +489,15 @@ func TestMCPTokenCannotWriteAnySecuredEndpointWhileMutationsAreDisabled(t *testi
 	bodies := sweepBodies(t, fixture)
 	before := snapshotCounts(t, fixture.db)
 
+	gated := 0
 	for _, route := range routes {
 		key := route.method + " " + route.path
+		if isGateExemptRoute(route) {
+			// The exempt routes are asserted on their own terms, in
+			// TestTheExemptAuthRoutesAnswerAsTheyDidBeforeTheGate.
+			continue
+		}
+		gated++
 		body, known := bodies[key]
 		if !known {
 			// An endpoint nobody has written a body for is still swept, with a
@@ -481,6 +514,14 @@ func TestMCPTokenCannotWriteAnySecuredEndpointWhileMutationsAreDisabled(t *testi
 			t.Errorf("%s: 403 without MCP_MUTATION_DISABLED: %s", key, recorder.Body.String())
 		}
 	}
+	// The count is exact, not a floor. The sweep covers every secured write
+	// route except the ones the gate itself exempts, so this number can only
+	// move when a route is added or an exemption changes -- and either of
+	// those has to be a deliberate change, not a side effect of a refactor.
+	if want := len(routes) - len(gateExemptRoutes()); gated != want {
+		t.Fatalf("gated %d of the %d secured write routes, want %d; every route except the %d exempt ones must be gated",
+			gated, len(routes), want, len(gateExemptRoutes()))
+	}
 
 	rowsSurvive(t, fixture, before)
 }
@@ -493,8 +534,13 @@ func TestMCPWriteNeedsConfirmationWhenMutationsAreEnabled(t *testing.T) {
 	bodies := sweepBodies(t, fixture)
 	before := snapshotCounts(t, fixture.db)
 
+	gated := 0
 	for _, route := range routes {
 		key := route.method + " " + route.path
+		if isGateExemptRoute(route) {
+			continue
+		}
+		gated++
 		body, known := bodies[key]
 		if !known {
 			body = sweepRequest{body: `{}`}
@@ -507,6 +553,14 @@ func TestMCPWriteNeedsConfirmationWhenMutationsAreEnabled(t *testing.T) {
 		if !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
 			t.Errorf("%s: 422 without CONFIRM_REQUIRED: %s", key, recorder.Body.String())
 		}
+	}
+	// The count is exact, not a floor. The sweep covers every secured write
+	// route except the ones the gate itself exempts, so this number can only
+	// move when a route is added or an exemption changes -- and either of
+	// those has to be a deliberate change, not a side effect of a refactor.
+	if want := len(routes) - len(gateExemptRoutes()); gated != want {
+		t.Fatalf("gated %d of the %d secured write routes, want %d; every route except the %d exempt ones must be gated",
+			gated, len(routes), want, len(gateExemptRoutes()))
 	}
 
 	rowsSurvive(t, fixture, before)
@@ -523,8 +577,13 @@ func TestMCPWriteIsLetThroughWithConfirmation(t *testing.T) {
 	routes := securedWriteRoutes(t, fixture)
 	bodies := sweepBodies(t, fixture)
 
+	gated := 0
 	for _, route := range routes {
 		key := route.method + " " + route.path
+		if isGateExemptRoute(route) {
+			continue
+		}
+		gated++
 		body, known := bodies[key]
 		if !known {
 			body = sweepRequest{body: `{}`}
@@ -537,6 +596,91 @@ func TestMCPWriteIsLetThroughWithConfirmation(t *testing.T) {
 		if strings.Contains(bodyText, "CONFIRM_REQUIRED") {
 			t.Errorf("%s: the gate asked for confirmation it was given: %s", key, bodyText)
 		}
+	}
+	// The count is exact, not a floor. The sweep covers every secured write
+	// route except the ones the gate itself exempts, so this number can only
+	// move when a route is added or an exemption changes -- and either of
+	// those has to be a deliberate change, not a side effect of a refactor.
+	if want := len(routes) - len(gateExemptRoutes()); gated != want {
+		t.Fatalf("gated %d of the %d secured write routes, want %d; every route except the %d exempt ones must be gated",
+			gated, len(routes), want, len(gateExemptRoutes()))
+	}
+}
+
+// The gate's exemptions are the one place where the sweep could quietly lose
+// coverage: a route added to the exempt list stops being swept, and nothing
+// else in this file would notice. So the exempt set is pinned here -- the
+// exact routes and the exact number of them.
+//
+// Two routes are exempt, and both are in the answer below. A third exemption
+// has to be written down here, with its reason, before it is allowed to
+// exist.
+func TestMCPGateExemptsOnlyTheHarmlessAuthRoutes(t *testing.T) {
+	exempt := gateExemptRoutes()
+
+	want := map[string]string{
+		"POST /api/v1/auth/logout":  "No side effect",
+		"PUT /api/v1/auth/password": "no user id",
+	}
+
+	if len(exempt) != len(want) {
+		t.Fatalf("the gate exempts %d routes, want %d: %v", len(exempt), len(want), exempt)
+	}
+	for route, reasonFragment := range want {
+		reason, ok := exempt[route]
+		if !ok {
+			t.Errorf("%s is not exempt; the gate closes it: %v", route, exempt)
+			continue
+		}
+		if !strings.Contains(reason, reasonFragment) {
+			t.Errorf("%s is exempt, but its reason does not mention %q: %s", route, reasonFragment, reason)
+		}
+	}
+	for route := range exempt {
+		if _, ok := want[route]; !ok {
+			t.Errorf("%s is exempt but is not one of the two routes that may be; "+
+				"either remove the exemption or add it to this test with its reason", route)
+		}
+	}
+}
+
+// The exempt routes answer what they answered before the gate existed.
+//
+// The point of exempting them is that the gate was wrong about them, not
+// that the gate may be lenient about them. So the answer is the base
+// answer, and these are the two shapes:
+//
+//   - POST /auth/logout answers 200 {"ok": true}. It has no side effect:
+//     the JWT is stateless and the server keeps no session to revoke.
+//
+//   - PUT /auth/password answers 401 UNAUTHORIZED. The MCP actor has no
+//     user id, so the handler refuses. Gating it would have changed the
+//     error code of an existing route -- 401 UNAUTHORIZED to 403
+//     MCP_MUTATION_DISABLED -- without protecting anything, because the
+//     answer is the same either way.
+//
+// The error code is part of the route's contract, so it is asserted here.
+func TestTheExemptAuthRoutesAnswerAsTheyDidBeforeTheGate(t *testing.T) {
+	fixture := setupMCPGateFixture(t, false)
+
+	recorder := callSweep(t, fixture, http.MethodPost, "/api/v1/auth/logout", sweepRequest{}, false)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("logout: got %d %s, want 200", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+		t.Fatalf("logout: the gate refused a call with no side effect: %s", recorder.Body.String())
+	}
+
+	recorder = callSweep(t, fixture, http.MethodPut, "/api/v1/auth/password",
+		sweepRequest{body: `{"old_password":"old","new_password":"new-password"}`}, false)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("password: got %d %s, want 401", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), "UNAUTHORIZED") {
+		t.Fatalf("password: 401 without UNAUTHORIZED: %s", recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+		t.Fatalf("password: the gate refused a route that answers 401 anyway: %s", recorder.Body.String())
 	}
 }
 
@@ -595,7 +739,8 @@ func TestMCPAttachmentUploadNeedsConfirmationAndStoresNothingWhenRefused(t *test
 
 // The gate is about the token's actor, not about the endpoint. A signed-in
 // person writes the same routes with no confirmation and no objection.
-func TestJWTUserIsNotAffectedByTheMCPMutationGate(t *testing.T) {	fixture := setupMCPGateFixture(t, true)
+func TestJWTUserIsNotAffectedByTheMCPMutationGate(t *testing.T) {
+	fixture := setupMCPGateFixture(t, true)
 
 	login := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"username":"human","password":"human-password"}`))
 	login.Header.Set("Content-Type", "application/json")

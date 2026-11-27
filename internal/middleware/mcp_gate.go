@@ -35,9 +35,12 @@ import (
 // An MCP caller asking for a resource that does not exist is told the gate
 // closed rather than being told 404, which would say more about the
 // database than about the permission.
+//
+// A handful of routes are exempt, and the exemptions are named routes, not
+// methods or prefixes: see gateExempt.
 func MCPMutationGate(cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !IsMCP(c) || !isWriteMethod(c.Request.Method) {
+		if !IsMCP(c) || !isWriteMethod(c.Request.Method) || isGateExempt(c) {
 			c.Next()
 			return
 		}
@@ -53,6 +56,68 @@ func MCPMutationGate(cfg *config.Config) gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// gateExempt names the write routes the gate does not close, and why.
+//
+// The exemption is by exact route, not by method and not by prefix. A
+// prefix exemption -- "/api/v1/auth" -- would silently open every route
+// under /auth that is added tomorrow, which is the opposite of what a gate
+// is for. An exact route can only exempt the route that was thought about,
+// so the list is read one entry at a time.
+//
+// The two entries here are the two routes where the gate would be wrong
+// rather than merely strict:
+//
+//   - POST /api/v1/auth/logout has no side effect. It answers {"ok": true}
+//     and revokes nothing: the JWT is stateless and the server keeps no
+//     session to delete. Refusing it as a "mutation" refuses an operation
+//     that changes nothing, which is a false refusal of a harmless call.
+//
+//   - PUT /api/v1/auth/password is a user-credential route. The MCP actor
+//     has no user id, so the handler answers 401 UNAUTHORIZED however it is
+//     reached. Gating it would not protect anything -- the answer is the
+//     same either way -- it would only replace the error a client already
+//     handles (401 UNAUTHORIZED) with one it does not (403
+//     MCP_MUTATION_DISABLED). The error code and status of an existing
+//     route are part of its contract, and the gate must not change them.
+//
+// Everything else on the secured group is gated, including every route that
+// changes a row.
+var gateExempt = map[string]string{
+	"POST /api/v1/auth/logout":  "No side effect: the JWT is stateless and the server keeps no session to revoke. Refusing a call that changes nothing is a false refusal.",
+	"PUT /api/v1/auth/password": "The MCP actor has no user id, so the handler answers 401 UNAUTHORIZED either way. Gating it would change the error code of an existing route without protecting anything.",
+}
+
+// GateExemptRoutes returns the routes the MCP write gate does not close, and
+// the reason for each.
+//
+// It exists so the gate's exemptions can be checked from the outside: a
+// sweep test can assert that the exempt set is exactly the two routes it
+// expects, so a third exemption cannot be added without a red test.
+func GateExemptRoutes() map[string]string {
+	exempt := make(map[string]string, len(gateExempt))
+	for route, reason := range gateExempt {
+		exempt[route] = reason
+	}
+	return exempt
+}
+
+// isGateExempt reports whether the request names one of the exempt routes.
+//
+// The route is matched by the path gin resolved for the request, so it is
+// the registered route pattern and not whatever the caller typed. That
+// makes the match exact: there is no prefix and no pattern matching to get
+// wrong.
+func isGateExempt(c *gin.Context) bool {
+	path := c.FullPath()
+	if path == "" {
+		// No route matched, so there is nothing to exempt. The request is
+		// about to be answered 404 by the router.
+		return false
+	}
+	_, exempt := gateExempt[c.Request.Method+" "+path]
+	return exempt
 }
 
 // isWriteMethod reports whether a method changes something. Reads are not
