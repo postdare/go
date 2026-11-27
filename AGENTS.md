@@ -35,14 +35,14 @@ Deploys run the project's configured `deploy_stages` — typed `[]model.ProjectS
 
 ### Security constraints enforced in code
 
-- Deploy/build/test commands come ONLY from project config — the web UI never passes command strings at runtime.
-- `app_log_path` must be absolute and resolve under the project's `app_dir` (symlinks resolved when the target exists). Deploy-log reads are likewise confined under `deploy.log_dir`. See `safePathInDir` in `internal/handler/handler.go`.
+- Deploy/build/test commands come ONLY from project config — the web UI never passes command strings at runtime. This is a product rule, not a technical one: `POST /api/v1/projects` and `PATCH /api/v1/projects` accept the whole project object including `deploy_stages`, so a caller who may write project config can write a command. The web UI does not offer a field for it; the API does.
+- `app_log_path` must be absolute and resolve under the project's `app_dir` (symlinks resolved when the target exists). Deploy-log reads are likewise confined under `deploy.log_dir`. See `safePathInDir` in `internal/handler/logs.go`.
 - `sanitizeLogText` strips ANSI escapes and invalid UTF-8 from every tailed log and SSE log stream.
 - SSE `/stream` endpoints accept `?access_token=<jwt or mcp token>` as a fallback because `EventSource` can't set headers.
 - `webhook_secret` and `notify_webhook` are masked in API responses; a value containing `******` is treated as masked and ignored on PATCH (`isMaskedValue`).
-- MCP mutation tools (`trigger_deploy`, `trigger_rollback`) are off unless `mcp.allow_mutation_tools=true` AND the tool call passes `confirm=true`.
-- The MCP server has two transports sharing one implementation (`internal/mcp`, dispatch entry `Server.HandleLine`): the `mcp` subcommand over stdio, and `POST /mcp` (Streamable HTTP, registered only when `mcp.enabled`) whose tool calls re-enter the same gin engine in process via `mcp.NewLocalServer`. `/mcp` takes the MCP token only, answers JSON (never SSE), keeps no session, and rejects an `Origin` outside `server.cors_origins`/`server.public_url`.
-- Webhook verification differs by provider: GitHub requires `X-Hub-Signature-256` HMAC-SHA256; Gitee accepts `X-Gitee-Token` / `X-Git-Osc-Token` header or `?token=` query.
+- MCP mutation tools are off unless `mcp.allow_mutation_tools=true` AND the tool call passes `confirm=true`. The gate (`allowMCPMutation` in `internal/handler/webhooks.go`) covers every write endpoint, not only the deploy pair: `trigger_deploy`, `trigger_rollback`, `create_issue`, `update_issue`, `move_issue`, and the three comment writes. A user JWT bypasses it entirely; only the MCP actor is stopped.
+- The MCP server has two transports sharing one implementation (`internal/mcp`, dispatch entry `Server.HandleLine`): the `mcp` subcommand over stdio, and `POST /mcp` (Streamable HTTP, registered only when `mcp.enabled`) whose tool calls re-enter the same gin engine in process via `mcp.NewLocalServer`. `/mcp` takes the MCP token only, answers JSON (never SSE), keeps no session, and rejects an `Origin` outside `server.cors_origins`/`server.public_url`. That check (`mcpOriginAllowed` in `internal/handler/mcp.go`) is a DNS-rebinding guard: a request with no `Origin` at all is allowed, because only a browser sends one.
+- Webhook verification differs by provider: GitHub requires `X-Hub-Signature-256` HMAC-SHA256 (`internal/webhook/github.go`); Gitee accepts `X-Gitee-Token` / `X-Git-Osc-Token` header (`internal/webhook/gitee.go`) or `?token=` query (`internal/handler/webhooks.go`). A failed check does not answer 401/403: the delivery is stored in `webhook_events` with `ignored_reason` and the request gets `202 Accepted` with `handled: false`. The raw payload is stored either way, so a bad-signature delivery still lands in the database.
 
 ## Frontend
 
