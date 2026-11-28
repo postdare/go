@@ -17,7 +17,11 @@ import (
 // the card template is one that shows a link: a plain text message has
 // nowhere to put it.
 func (s *TaskService) runOutboundWebhookStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, cfg model.OutboundWebhookStageConfig) (stageOutcome, error) {
-	if s.isCanceled(ctx, task.ID) {
+	canceled, err := s.isCanceled(ctx, task.ID)
+	if err != nil {
+		return stageFailed, err
+	}
+	if canceled {
 		return stageCanceled, nil
 	}
 	stage := s.startStage(ctx, task, name)
@@ -47,7 +51,7 @@ func (s *TaskService) runOutboundWebhookStage(ctx context.Context, project model
 			}
 		}
 	}
-	err := s.Notifier.SendOutboundWebhookWithReport(project, *task, cfg, report, reportURL)
+	err = s.Notifier.SendOutboundWebhookWithReport(project, *task, cfg, report, reportURL)
 	now := time.Now()
 	stage.FinishedAt = &now
 	if err != nil {

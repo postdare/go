@@ -20,6 +20,8 @@
 package wire
 
 import (
+	"context"
+
 	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/app/dashboard"
@@ -107,4 +109,25 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 	srv.Settings = settings.New(database, cfg)
 	srv.User = user.New(database)
 	return srv
+}
+
+// Shutdown stops the background work the server started and waits for it to
+// finish.
+//
+// The deploy pipeline runs its tasks on goroutines of its own, and those
+// goroutines write to the database and to the deploy log directory. A caller
+// that tears the server down without stopping them first -- closing the
+// database, removing the temporary directory -- leaves them running against
+// a half-destroyed world: they query a closed database and write log files
+// into a directory that is being deleted underneath them.
+//
+// The command line already stopped the tasks on its own before this method
+// existed; this gives that step a name that a test can call too, so a test
+// that started a deploy waits for it to finish before it takes the world
+// apart.
+//
+// The context bounds the wait. It is the caller's job to decide how long a
+// deploy may take to wind down.
+func (s *Server) Shutdown(ctx context.Context) error {
+	return s.Tasks.Shutdown(ctx)
 }

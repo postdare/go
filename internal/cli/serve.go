@@ -120,7 +120,7 @@ func Serve(version string) error {
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http shutdown failed", zap.Error(err))
 	}
-	if err := srv.Tasks.Shutdown(shutdownCtx); err != nil {
+	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("task shutdown timed out", zap.Error(err))
 	}
 	return nil

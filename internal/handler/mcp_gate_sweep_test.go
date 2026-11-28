@@ -204,10 +204,44 @@ func setupMCPGateFixture(t *testing.T, allowMutations bool) *mcpGateFixture {
 
 	hub := sse.NewHub()
 	router := gin.New()
-	RegisterRoutes(router, New(wire.New(database, cfg, hub, zap.NewNop()), ""))
+	server := wire.New(database, cfg, hub, zap.NewNop())
+	RegisterRoutes(router, New(server, ""))
+
+	// The teardown has to happen in this order, and the order is the whole
+	// point.
+	//
+	// The sweep calls every write route, and two of them start a deploy: the
+	// deploy task and the rollback task. Those run on goroutines of their
+	// own, and the goroutine queries the database and writes the deploy log
+	// file. So at the end of the test there is a goroutine still running
+	// against the world the test is about to take apart.
+	//
+	// If the database is closed first, the goroutine's next query fails
+	// against a closed database; if the temporary directory is removed first,
+	// the goroutine's next log write lands in a directory that is being
+	// deleted. Both are races against the teardown, and both are visible:
+	// the log write turns into "TempDir RemoveAll cleanup: directory not
+	// empty", which fails the test at a rate of about one run in fifty.
+	//
+	// So the tasks are stopped and waited for FIRST. The wait is the point:
+	// "stopped" is not "finished", and the goroutine is only finished when
+	// the wait group it registered with has come back empty.
+	//
+	// Cleanup functions run last-in-first-out, so the order wanted here --
+	// stop the tasks, then close the database, then let t.TempDir remove the
+	// directories -- is the order the registrations are made in reverse.
+	// The database close is registered first so it runs second, and the
+	// shutdown is registered last so it runs first.
 	t.Cleanup(func() {
 		if sqlDB, err := database.DB(); err == nil {
 			_ = sqlDB.Close()
+		}
+	})
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			t.Errorf("the deploy tasks did not stop: %v", err)
 		}
 	})
 

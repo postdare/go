@@ -291,12 +291,30 @@ func (s *TaskService) isShuttingDown() bool {
 }
 
 // isCanceled reports whether a task has been canceled.
-func (s *TaskService) isCanceled(ctx context.Context, taskID uint64) bool {
+//
+// The second answer is the honest one. The row is where every other part of
+// the system looks up whether a task was canceled -- the cancel marks the
+// row before it stops the command, precisely so that a killed stage can read
+// the row and tell "canceled" from "failed" -- so a row that cannot be read
+// is not the same fact as a task that is not canceled.
+//
+// Answering "no" to a read that failed would keep a stage running a command
+// for a task the operator may already have stopped, and it would do so
+// silently: the failure would look exactly like a task that is not
+// canceled. So a read that failed is reported as an error, and the caller
+// stops the stage instead of guessing.
+//
+// A task that is gone is not an error: there is nothing to cancel and
+// nothing running.
+func (s *TaskService) isCanceled(ctx context.Context, taskID uint64) (bool, error) {
 	var task model.DeployTask
 	if err := s.DB.WithContext(ctx).Select("status").First(&task, taskID).Error; err != nil {
-		return false
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read task %d status: %w", taskID, err)
 	}
-	return task.Status == model.TaskCanceled
+	return task.Status == model.TaskCanceled, nil
 }
 
 // executeTask runs a deploy task to its end.

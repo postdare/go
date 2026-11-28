@@ -18,7 +18,11 @@ import (
 // often not listening yet: five attempts, three seconds apart. A cancel
 // during the wait ends the stage at once rather than waiting out the retries.
 func (s *TaskService) runHealthCheckStage(ctx context.Context, task *model.DeployTask, name string, healthURL string) (stageOutcome, error) {
-	if s.isCanceled(ctx, task.ID) {
+	canceled, err := s.isCanceled(ctx, task.ID)
+	if err != nil {
+		return stageFailed, err
+	}
+	if canceled {
 		return stageCanceled, nil
 	}
 	stage := s.startStage(ctx, task, name)
@@ -30,13 +34,21 @@ func (s *TaskService) runHealthCheckStage(ctx context.Context, task *model.Deplo
 		runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "stage skipped: empty health check url")
 		return stageOK, nil
 	}
-	if s.markHealthCheckCanceled(ctx, task, &stage) {
+	canceled, err = s.markHealthCheckCanceled(ctx, task, &stage)
+	if err != nil {
+		return stageFailed, err
+	}
+	if canceled {
 		return stageCanceled, nil
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	var lastErr error
 	for i := 1; i <= 5; i++ {
-		if s.markHealthCheckCanceled(ctx, task, &stage) {
+		canceled, err = s.markHealthCheckCanceled(ctx, task, &stage)
+		if err != nil {
+			return stageFailed, err
+		}
+		if canceled {
 			return stageCanceled, nil
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
@@ -45,7 +57,11 @@ func (s *TaskService) runHealthCheckStage(ctx context.Context, task *model.Deplo
 			break
 		}
 		resp, err := client.Do(req)
-		if s.healthCheckCanceled(ctx, task.ID, err) {
+		canceled, cancelErr := s.healthCheckCanceled(ctx, task.ID, err)
+		if cancelErr != nil {
+			return stageFailed, cancelErr
+		}
+		if canceled {
 			s.markCanceledStage(&stage)
 			return stageCanceled, nil
 		}
@@ -94,20 +110,31 @@ func (s *TaskService) runHealthCheckStage(ctx context.Context, task *model.Deplo
 // Both the context and the task's own status are consulted: a cancel that
 // arrived while the request was in flight shows up in one of them, and
 // neither alone is enough.
-func (s *TaskService) healthCheckCanceled(ctx context.Context, taskID uint64, err error) bool {
+//
+// A row that cannot be read is not a cancel and not the absence of one: it
+// is an unknown, so it is reported as an error and the caller stops the
+// stage rather than carrying on with a guess.
+func (s *TaskService) healthCheckCanceled(ctx context.Context, taskID uint64, err error) (bool, error) {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		return true
+		return true, nil
 	}
 	return s.isCanceled(context.Background(), taskID)
 }
 
 // markHealthCheckCanceled closes a stage that a cancel interrupted.
-func (s *TaskService) markHealthCheckCanceled(ctx context.Context, task *model.DeployTask, stage *model.DeployTaskStage) bool {
-	if !s.healthCheckCanceled(ctx, task.ID, nil) {
-		return false
+//
+// The second answer is an error: the task row could not be read, so the
+// stage stops and says why rather than continuing on a guess.
+func (s *TaskService) markHealthCheckCanceled(ctx context.Context, task *model.DeployTask, stage *model.DeployTaskStage) (bool, error) {
+	canceled, err := s.healthCheckCanceled(ctx, task.ID, nil)
+	if err != nil {
+		return false, err
+	}
+	if !canceled {
+		return false, nil
 	}
 	s.markCanceledStage(stage)
-	return true
+	return true, nil
 }
 
 // markCanceledStage records a stage that was cut short by a cancel.

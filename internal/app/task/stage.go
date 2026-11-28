@@ -27,7 +27,15 @@ const (
 // It never mutates task-level status; on failure it returns the underlying error
 // so the caller can surface it via failTask when appropriate.
 func (s *TaskService) runCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, command string) (stageOutcome, error) {
-	if s.isCanceled(ctx, task.ID) {
+	canceled, err := s.isCanceled(ctx, task.ID)
+	if err != nil {
+		// The row could not be read, so whether the task was canceled is
+		// unknown. Running the command anyway would deploy on top of a task
+		// the operator may already have stopped, so the stage fails and says
+		// why.
+		return stageFailed, err
+	}
+	if canceled {
 		return stageCanceled, nil
 	}
 	stage := s.startStage(ctx, task, name)
@@ -40,19 +48,25 @@ func (s *TaskService) runCommandStage(ctx context.Context, project model.Project
 		return stageOK, nil
 	}
 	runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "stage started")
-	err := s.Runner.RunWithEnv(ctx, task.ID, name, command, stageCommandEnv(project, *task))
+	runErr := s.Runner.RunWithEnv(ctx, task.ID, name, command, stageCommandEnv(project, *task))
 	now := time.Now()
 	stage.FinishedAt = &now
-	if err != nil {
+	if runErr != nil {
 		exit := 1
 		stage.ExitCode = &exit
 		stage.Status = model.StageFailed
-		stage.ErrorMessage = err.Error()
+		stage.ErrorMessage = runErr.Error()
 		_ = s.DB.WithContext(ctx).Save(&stage).Error
-		if s.isCanceled(context.Background(), task.ID) {
-			return stageCanceled, err
+		canceled, cancelErr := s.isCanceled(context.Background(), task.ID)
+		if cancelErr != nil {
+			// The command failed and the row could not be read to say why.
+			// The command's own failure is the answer that can be acted on.
+			return stageFailed, runErr
 		}
-		return stageFailed, err
+		if canceled {
+			return stageCanceled, runErr
+		}
+		return stageFailed, runErr
 	}
 	exit := 0
 	stage.ExitCode = &exit
