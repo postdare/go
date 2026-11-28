@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -42,12 +43,12 @@ func (h *Handler) ListDeployTaskReports(c *gin.Context) {
 	}
 	var count int64
 	if err := h.DB.Model(&model.DeployTask{}).Where("id = ?", taskID).Count(&count).Error; err != nil || count == 0 {
-		util.Error(c, http.StatusNotFound, "DEPLOY_TASK_NOT_FOUND", "Deploy task not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.DEPLOY_TASK_NOT_FOUND, "Deploy task not found", nil)
 		return
 	}
 	var reports []model.Report
 	if err := h.DB.Where("task_id = ?", taskID).Order("id asc").Find(&reports).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "REPORT_LIST_FAILED", "Failed to list reports", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.REPORT_LIST_FAILED, "Failed to list reports", nil)
 		return
 	}
 	out := make([]reportResponse, 0, len(reports))
@@ -68,7 +69,7 @@ func (h *Handler) GetReport(c *gin.Context) {
 	}
 	response, err := h.reportResponse(report)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "REPORT_LOAD_FAILED", "Failed to load report", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.REPORT_LOAD_FAILED, "Failed to load report", nil)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
@@ -83,10 +84,10 @@ func (h *Handler) ShareReport(c *gin.Context) {
 	report, token, url, err := h.Service.RotateReportShare(c.Request.Context(), id)
 	if err != nil {
 		if errors.Is(err, service.ErrReportNotFound) {
-			util.Error(c, http.StatusNotFound, "REPORT_NOT_FOUND", "Report not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.REPORT_NOT_FOUND, "Report not found", nil)
 			return
 		}
-		util.Error(c, http.StatusInternalServerError, "REPORT_SHARE_FAILED", "Failed to share report", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.REPORT_SHARE_FAILED, "Failed to share report", nil)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
@@ -100,10 +101,10 @@ func (h *Handler) RevokeReportShare(c *gin.Context) {
 	}
 	if err := h.Service.RevokeReportShare(c.Request.Context(), id); err != nil {
 		if errors.Is(err, service.ErrReportNotFound) {
-			util.Error(c, http.StatusNotFound, "REPORT_NOT_FOUND", "Report not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.REPORT_NOT_FOUND, "Report not found", nil)
 			return
 		}
-		util.Error(c, http.StatusInternalServerError, "REPORT_SHARE_REVOKE_FAILED", "Failed to revoke report share", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.REPORT_SHARE_REVOKE_FAILED, "Failed to revoke report share", nil)
 		return
 	}
 	c.Header("Cache-Control", "no-store")
@@ -117,17 +118,17 @@ func (h *Handler) GetPublicReport(c *gin.Context) {
 	}
 	token := strings.TrimSpace(c.GetHeader("X-Report-Token"))
 	if token == "" {
-		util.Error(c, http.StatusUnauthorized, "REPORT_TOKEN_REQUIRED", "Report token is required", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.REPORT_TOKEN_REQUIRED, "Report token is required", nil)
 		return
 	}
 	var report model.Report
 	if err := h.DB.Where("id = ? AND share_enabled = ? AND share_token_hash = ?", id, true, service.HashReportToken(token)).First(&report).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "REPORT_NOT_FOUND", "Report not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.REPORT_NOT_FOUND, "Report not found", nil)
 		return
 	}
 	response, err := h.reportResponse(report)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "REPORT_LOAD_FAILED", "Failed to load report", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.REPORT_LOAD_FAILED, "Failed to load report", nil)
 		return
 	}
 	// Diff excerpts are served here too: a shared report exists so a reader without
@@ -146,7 +147,7 @@ func (h *Handler) loadReport(c *gin.Context) (model.Report, bool) {
 	}
 	var report model.Report
 	if err := h.DB.First(&report, id).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "REPORT_NOT_FOUND", "Report not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.REPORT_NOT_FOUND, "Report not found", nil)
 		return model.Report{}, false
 	}
 	return report, true

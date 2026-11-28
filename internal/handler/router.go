@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
@@ -139,7 +140,7 @@ func registerMCPEndpoint(r *gin.Engine, h *Handler) {
 func parseUintParam(c *gin.Context, name string) (uint64, bool) {
 	id, err := strconv.ParseUint(c.Param(name), 10, 64)
 	if err != nil || id == 0 {
-		util.Error(c, http.StatusBadRequest, "INVALID_ID", "Invalid id", gin.H{"param": name})
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_ID, "Invalid id", gin.H{"param": name})
 		return 0, false
 	}
 	return id, true

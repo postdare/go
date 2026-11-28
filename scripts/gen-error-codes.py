@@ -51,10 +51,23 @@ SECTION_HEADING = "## 错误码"
 GROUP_PATTERN = re.compile(r"^// ([A-Z][A-Z ]*) codes\.$")
 CONST_PATTERN = re.compile(r'^\t([A-Z_]+)\s+=\s+"[A-Z_]+"$')
 
-# util.Error(c, http.StatusFoo, "CODE", ...) -- the status and the code are
+# util.Error(c, http.StatusFoo, apierr.CODE, ...) -- the status and the code are
 # always on the same line as the call, in every handler in this repository.
+#
+# The code is an apierr constant reference, not a string literal: the table in
+# internal/apierr is the single source of the codes, so a handler names the
+# code it means and the constant carries the value. The value is read back
+# from internal/apierr, so the table below still shows the code a client is
+# answered with.
 ERROR_PATTERN = re.compile(
-    r'util\.Error\(\s*c,\s*(?:http\.Status([A-Za-z]+)|(\d+)),\s*"([A-Z_]+)"'
+    r'util\.Error\(\s*c,\s*(?:http\.Status([A-Za-z]+)|(\d+)),\s*apierr\.([A-Z_]+)'
+)
+
+# A code written as a plain string literal would be a code that bypassed the
+# table. The generator refuses to run if it finds one, so a stray literal
+# cannot quietly become a code the table does not know about.
+LITERAL_ERROR_PATTERN = re.compile(
+    r'util\.Error\(\s*c,\s*(?:http\.Status[A-Za-z]+|\d+),\s*"([A-Z_]+)"'
 )
 
 HTTP_STATUS = {
@@ -186,13 +199,30 @@ def apierr_codes():
 def handler_statuses():
     """Map every code the server answers with to the status it is answered with."""
     statuses = {}
+    known = set(apierr_codes())
     for root, dirs, files in os.walk(os.path.join(REPO_ROOT, "internal")):
         dirs[:] = [d for d in dirs if d != "apierr"]
         for name in files:
             if not name.endswith(".go") or name.endswith("_test.go"):
                 continue
-            for match in ERROR_PATTERN.finditer(read(os.path.join(root, name))):
+            source = read(os.path.join(root, name))
+            # A code written as a literal would bypass the table, so it is a
+            # hard error rather than a code the table silently omits.
+            literals = LITERAL_ERROR_PATTERN.findall(source)
+            if literals:
+                raise SystemExit(
+                    "these error codes are written as string literals instead of "
+                    "referring to internal/apierr:\n  "
+                    + "\n  ".join(sorted(set(literals)))
+                    + "\nReplace them with the matching apierr constant."
+                )
+            for match in ERROR_PATTERN.finditer(source):
                 named, numeric, code = match.groups()
+                if code not in known:
+                    raise SystemExit(
+                        f"{os.path.join(root, name)} refers to apierr.{code}, "
+                        "which is not defined in internal/apierr/apierr.go"
+                    )
                 if named:
                     status = HTTP_STATUS.get(named)
                     if status is None:

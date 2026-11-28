@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -24,29 +25,29 @@ const mcpMaxRequestBytes = 4 << 20
 func (h *Handler) MCPEndpoint(server *mcp.Server) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !h.mcpOriginAllowed(c.GetHeader("Origin")) {
-			util.Error(c, http.StatusForbidden, "MCP_ORIGIN_REJECTED", "Origin is not allowed", nil)
+			util.Error(c, http.StatusForbidden, apierr.MCP_ORIGIN_REJECTED, "Origin is not allowed", nil)
 			return
 		}
 		if version := strings.TrimSpace(c.GetHeader("MCP-Protocol-Version")); version != "" && !mcp.IsSupportedProtocolVersion(version) {
-			util.Error(c, http.StatusBadRequest, "MCP_PROTOCOL_VERSION_UNSUPPORTED", "Unsupported MCP protocol version",
+			util.Error(c, http.StatusBadRequest, apierr.MCP_PROTOCOL_VERSION_UNSUPPORTED, "Unsupported MCP protocol version",
 				gin.H{"supported": mcp.SupportedProtocolVersions()})
 			return
 		}
 		if !middleware.IsMCP(c) {
-			util.Error(c, http.StatusForbidden, "MCP_TOKEN_REQUIRED", "The MCP API token is required for this endpoint", nil)
+			util.Error(c, http.StatusForbidden, apierr.MCP_TOKEN_REQUIRED, "The MCP API token is required for this endpoint", nil)
 			return
 		}
 		if !mcpAcceptsJSON(c.GetHeader("Accept")) {
-			util.Error(c, http.StatusNotAcceptable, "MCP_ACCEPT_UNSUPPORTED", "Accept must allow application/json", nil)
+			util.Error(c, http.StatusNotAcceptable, apierr.MCP_ACCEPT_UNSUPPORTED, "Accept must allow application/json", nil)
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(c.Request.Body, mcpMaxRequestBytes+1))
 		if err != nil {
-			util.Error(c, http.StatusBadRequest, "MCP_BODY_UNREADABLE", "Failed to read request body", nil)
+			util.Error(c, http.StatusBadRequest, apierr.MCP_BODY_UNREADABLE, "Failed to read request body", nil)
 			return
 		}
 		if len(body) > mcpMaxRequestBytes {
-			util.Error(c, http.StatusRequestEntityTooLarge, "MCP_BODY_TOO_LARGE", "Request body is too large", nil)
+			util.Error(c, http.StatusRequestEntityTooLarge, apierr.MCP_BODY_TOO_LARGE, "Request body is too large", nil)
 			return
 		}
 		message := bytes.TrimSpace(body)
@@ -72,7 +73,7 @@ func (h *Handler) MCPEndpoint(server *mcp.Server) gin.HandlerFunc {
 // sends no notifications and keeps no session, so both are declined.
 func MCPMethodNotAllowed(c *gin.Context) {
 	c.Header("Allow", "POST")
-	util.Error(c, http.StatusMethodNotAllowed, "MCP_METHOD_NOT_ALLOWED", "Only POST is supported on this endpoint", nil)
+	util.Error(c, http.StatusMethodNotAllowed, apierr.MCP_METHOD_NOT_ALLOWED, "Only POST is supported on this endpoint", nil)
 }
 
 // mcpOriginAllowed guards against DNS rebinding: a browser can be steered into

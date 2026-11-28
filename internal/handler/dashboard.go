@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -39,7 +40,7 @@ func (h *Handler) DashboardRecentDeployTasks(c *gin.Context) {
 	var tasks []model.DeployTask
 	limit := util.ParseLines(c.Query("limit"), 10, 50)
 	if err := h.DB.Preload("Project").Order("created_at desc").Limit(limit).Find(&tasks).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "RECENT_TASKS_FAILED", "Failed to load recent deploy tasks", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.RECENT_TASKS_FAILED, "Failed to load recent deploy tasks", nil)
 		return
 	}
 	util.OK(c, maskTasks(tasks))

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
 	"github.com/hellodeveye/postdare-go/internal/webhook"
@@ -24,7 +25,7 @@ func (h *Handler) ListWebhookEvents(c *gin.Context) {
 	_ = query.Count(&total).Error
 	var events []model.WebhookEvent
 	if err := query.Order("created_at desc").Limit(pageSize).Offset(offset).Find(&events).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "WEBHOOK_EVENT_LIST_FAILED", "Failed to list webhook events", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.WEBHOOK_EVENT_LIST_FAILED, "Failed to list webhook events", nil)
 		return
 	}
 	util.List(c, events, util.Pagination{Page: page, PageSize: pageSize, Total: total})
@@ -37,7 +38,7 @@ func (h *Handler) GetWebhookEvent(c *gin.Context) {
 	}
 	var event model.WebhookEvent
 	if err := h.DB.First(&event, id).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "WEBHOOK_EVENT_NOT_FOUND", "Webhook event not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.WEBHOOK_EVENT_NOT_FOUND, "Webhook event not found", nil)
 		return
 	}
 	util.OK(c, event)
@@ -55,7 +56,7 @@ func (h *Handler) handleWebhook(c *gin.Context, provider string, parser webhook.
 	projectKey := c.Param("project_key")
 	body, err := c.GetRawData()
 	if err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Failed to read webhook payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Failed to read webhook payload", nil)
 		return
 	}
 	var project model.Project

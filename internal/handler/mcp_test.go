@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -130,7 +131,7 @@ func TestMCPEndpointHonoursMutationGate(t *testing.T) {
 	router := setupMCPRouter(t, nil)
 	recorder := postMCP(t, router, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"postdare_go.trigger_deploy","arguments":{"project_id":1,"confirm":true}}}`)
 	message := decodeRPC(t, recorder)["error"].(map[string]interface{})["message"].(string)
-	if !strings.Contains(message, "MCP_MUTATION_DISABLED") {
+	if !strings.Contains(message, apierr.MCP_MUTATION_DISABLED) {
 		t.Fatalf("mutation was not refused: %s", message)
 	}
 }
@@ -167,7 +168,7 @@ func TestMCPEndpointIssueWriteNeedsConfirm(t *testing.T) {
 	router := setupMCPRouter(t, func(cfg *config.Config) { cfg.MCP.AllowMutationTools = true })
 	recorder := postMCP(t, router, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"postdare_go.create_issue","arguments":{"board_id":1,"title":"unconfirmed"}}}`)
 	message := decodeRPC(t, recorder)["error"].(map[string]interface{})["message"].(string)
-	if !strings.Contains(message, "CONFIRM_REQUIRED") {
+	if !strings.Contains(message, apierr.CONFIRM_REQUIRED) {
 		t.Fatalf("confirm was not required: %s", message)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -22,7 +23,7 @@ func (h *Handler) ListProjects(c *gin.Context) {
 	var projects []model.Project
 	sortClause := util.SortClause(c.Query("sort"), map[string]bool{"created_at": true, "updated_at": true, "name": true}, "created_at desc")
 	if err := query.Order(sortClause).Limit(pageSize).Offset(offset).Find(&projects).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "PROJECT_LIST_FAILED", "Failed to list projects", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.PROJECT_LIST_FAILED, "Failed to list projects", nil)
 		return
 	}
 	util.List(c, maskProjects(projects), util.Pagination{Page: page, PageSize: pageSize, Total: total})
@@ -31,7 +32,7 @@ func (h *Handler) ListProjects(c *gin.Context) {
 func (h *Handler) CreateProject(c *gin.Context) {
 	var project model.Project
 	if err := c.ShouldBindJSON(&project); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PROJECT", "Invalid project payload", err.Error())
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PROJECT, "Invalid project payload", err.Error())
 		return
 	}
 	if project.GitProvider == "" {
@@ -41,11 +42,11 @@ func (h *Handler) CreateProject(c *gin.Context) {
 		project.Branch = "main"
 	}
 	if err := validateProject(project); err != nil {
-		util.Error(c, http.StatusUnprocessableEntity, "INVALID_PROJECT", err.Error(), nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.INVALID_PROJECT, err.Error(), nil)
 		return
 	}
 	if err := h.DB.Create(&project).Error; err != nil {
-		util.Error(c, http.StatusConflict, "PROJECT_CREATE_FAILED", "Failed to create project", err.Error())
+		util.Error(c, http.StatusConflict, apierr.PROJECT_CREATE_FAILED, "Failed to create project", err.Error())
 		return
 	}
 	util.Created(c, maskProject(project))
@@ -66,7 +67,7 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 	}
 	var payload map[string]interface{}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PROJECT", "Invalid project payload", err.Error())
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PROJECT, "Invalid project payload", err.Error())
 		return
 	}
 	allowed := map[string]bool{
@@ -85,7 +86,7 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 			continue
 		}
 		if err := applyProjectUpdate(&project, key, value); err != nil {
-			util.Error(c, http.StatusUnprocessableEntity, "INVALID_PROJECT", err.Error(), nil)
+			util.Error(c, http.StatusUnprocessableEntity, apierr.INVALID_PROJECT, err.Error(), nil)
 			return
 		}
 		// deploy_stages is a JSON serializer field; it is persisted separately below
@@ -101,19 +102,19 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 		return
 	}
 	if err := validateProject(project); err != nil {
-		util.Error(c, http.StatusUnprocessableEntity, "INVALID_PROJECT", err.Error(), nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.INVALID_PROJECT, err.Error(), nil)
 		return
 	}
 	if len(updates) > 0 {
 		if err := h.DB.Model(&project).Updates(updates).Error; err != nil {
-			util.Error(c, http.StatusConflict, "PROJECT_UPDATE_FAILED", "Failed to update project", err.Error())
+			util.Error(c, http.StatusConflict, apierr.PROJECT_UPDATE_FAILED, "Failed to update project", err.Error())
 			return
 		}
 	}
 	if stagesChanged {
 		// Select forces the field to be written even when the pipeline is emptied.
 		if err := h.DB.Model(&project).Select("Stages").Updates(project).Error; err != nil {
-			util.Error(c, http.StatusConflict, "PROJECT_UPDATE_FAILED", "Failed to update project", err.Error())
+			util.Error(c, http.StatusConflict, apierr.PROJECT_UPDATE_FAILED, "Failed to update project", err.Error())
 			return
 		}
 	}
@@ -129,11 +130,11 @@ func (h *Handler) DeleteProject(c *gin.Context) {
 	if err := h.Service.DeleteProject(c.Request.Context(), id); err != nil {
 		switch {
 		case errors.Is(err, service.ErrProjectHasActiveTask):
-			util.Error(c, http.StatusConflict, "PROJECT_HAS_ACTIVE_TASK", "Project has a pending or running deploy task", nil)
+			util.Error(c, http.StatusConflict, apierr.PROJECT_HAS_ACTIVE_TASK, "Project has a pending or running deploy task", nil)
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			util.Error(c, http.StatusNotFound, "PROJECT_NOT_FOUND", "Project not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.PROJECT_NOT_FOUND, "Project not found", nil)
 		default:
-			util.Error(c, http.StatusInternalServerError, "PROJECT_DELETE_FAILED", "Failed to delete project", nil)
+			util.Error(c, http.StatusInternalServerError, apierr.PROJECT_DELETE_FAILED, "Failed to delete project", nil)
 		}
 		return
 	}
@@ -147,7 +148,7 @@ func (h *Handler) loadProject(c *gin.Context) (model.Project, bool) {
 	}
 	var project model.Project
 	if err := h.DB.First(&project, id).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "PROJECT_NOT_FOUND", "Project not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.PROJECT_NOT_FOUND, "Project not found", nil)
 		return model.Project{}, false
 	}
 	return project, true

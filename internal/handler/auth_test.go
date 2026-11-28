@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -38,7 +39,7 @@ func TestPasswordChangeRequiredFlow(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	res = httptest.NewRecorder()
 	router.ServeHTTP(res, req)
-	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "PASSWORD_CHANGE_REQUIRED") {
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), apierr.PASSWORD_CHANGE_REQUIRED) {
 		t.Fatalf("expected password change required, got %d: %s", res.Code, res.Body.String())
 	}
 

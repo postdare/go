@@ -24,10 +24,6 @@ export function DialogOverlay({ className }: { className?: string }) {
   return <Dialog.Overlay className={cn(dialogOverlayClass, className)} />;
 }
 
-export function DialogContent({ className, ...props }: React.ComponentPropsWithoutRef<typeof Dialog.Content>) {
-  return <Dialog.Content className={cn(dialogContentClass, dialogWidthClass(), className)} {...props} />;
-}
-
 /** A modal: a panel with a title, an optional explanation, a body and its
  *  buttons.
  *

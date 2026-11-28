@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -99,7 +100,7 @@ func TestMCPCannotWriteIssuesWhileMutationToolsAreDisabled(t *testing.T) {
 	database, router := setupIssueMutationGate(t, false)
 
 	recorder := callAsMCP(t, router, http.MethodPost, "/api/v1/boards/1/issues", `{"title":"from mcp"}`)
-	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) {
 		t.Fatalf("create: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	if got := issuedCount(t, database); got != 0 {
@@ -116,7 +117,7 @@ func TestMCPIssueWriteRequiresConfirm(t *testing.T) {
 	database, router := setupIssueMutationGate(t, true)
 
 	recorder := callAsMCP(t, router, http.MethodPost, "/api/v1/boards/1/issues", `{"title":"unconfirmed"}`)
-	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 		t.Fatalf("create: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	if got := issuedCount(t, database); got != 0 {
@@ -141,7 +142,7 @@ func TestMCPIssueWriteRequiresConfirm(t *testing.T) {
 	issuePath := fmt.Sprintf("/api/v1/issues/%d", created.Data.ID)
 
 	recorder = callAsMCP(t, router, http.MethodPatch, issuePath, `{"priority":"low"}`)
-	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 		t.Fatalf("update: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	recorder = callAsMCP(t, router, http.MethodPatch, issuePath, `{"priority":"low","confirm":true}`)
@@ -151,7 +152,7 @@ func TestMCPIssueWriteRequiresConfirm(t *testing.T) {
 
 	movePath := issuePath + "/move"
 	recorder = callAsMCP(t, router, http.MethodPost, movePath, `{"status":"done"}`)
-	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 		t.Fatalf("move: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	recorder = callAsMCP(t, router, http.MethodPost, movePath, `{"status":"done","confirm":true}`)

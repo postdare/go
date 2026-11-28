@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -45,12 +46,12 @@ func MCPMutationGate(cfg *config.Config) gin.HandlerFunc {
 			return
 		}
 		if !cfg.MCP.AllowMutationTools {
-			util.Error(c, http.StatusForbidden, "MCP_MUTATION_DISABLED", "MCP mutation tools are disabled", nil)
+			util.Error(c, http.StatusForbidden, apierr.MCP_MUTATION_DISABLED, "MCP mutation tools are disabled", nil)
 			c.Abort()
 			return
 		}
 		if !requestConfirms(c) {
-			util.Error(c, http.StatusUnprocessableEntity, "CONFIRM_REQUIRED", "confirm=true is required for MCP mutation tools", nil)
+			util.Error(c, http.StatusUnprocessableEntity, apierr.CONFIRM_REQUIRED, "confirm=true is required for MCP mutation tools", nil)
 			c.Abort()
 			return
 		}

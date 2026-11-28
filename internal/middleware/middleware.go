@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"go.uber.org/zap"
 
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -82,7 +83,7 @@ func Auth(cfg *config.Config) gin.HandlerFunc {
 			tokenValue = strings.TrimSpace(c.Query("access_token"))
 		}
 		if tokenValue == "" {
-			util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "Missing bearer token", nil)
+			util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "Missing bearer token", nil)
 			c.Abort()
 			return
 		}
@@ -97,7 +98,7 @@ func Auth(cfg *config.Config) gin.HandlerFunc {
 			return []byte(cfg.JWT.Secret), nil
 		})
 		if err != nil || !token.Valid {
-			util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid bearer token", nil)
+			util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "Invalid bearer token", nil)
 			c.Abort()
 			return
 		}

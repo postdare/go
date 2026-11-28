@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -55,7 +56,7 @@ func (h *Handler) ListDeployTasks(c *gin.Context) {
 	var tasks []model.DeployTask
 	sortClause := util.SortClause(c.Query("sort"), map[string]bool{"created_at": true, "updated_at": true, "started_at": true, "finished_at": true}, "created_at desc")
 	if err := query.Preload("Project").Order(sortClause).Limit(pageSize).Offset(offset).Find(&tasks).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "DEPLOY_TASK_LIST_FAILED", "Failed to list deploy tasks", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.DEPLOY_TASK_LIST_FAILED, "Failed to list deploy tasks", nil)
 		return
 	}
 	util.List(c, maskTasks(tasks), util.Pagination{Page: page, PageSize: pageSize, Total: total})
@@ -68,7 +69,7 @@ func (h *Handler) GetDeployTask(c *gin.Context) {
 	}
 	var task model.DeployTask
 	if err := h.DB.Preload("Project").Preload("Stages").First(&task, id).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "DEPLOY_TASK_NOT_FOUND", "Deploy task not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.DEPLOY_TASK_NOT_FOUND, "Deploy task not found", nil)
 		return
 	}
 	util.OK(c, maskTask(task))
@@ -81,7 +82,7 @@ func (h *Handler) GetDeployTaskStages(c *gin.Context) {
 	}
 	var stages []model.DeployTaskStage
 	if err := h.DB.Where("task_id = ?", id).Order("id asc").Find(&stages).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "STAGE_LIST_FAILED", "Failed to list task stages", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.STAGE_LIST_FAILED, "Failed to list task stages", nil)
 		return
 	}
 	util.OK(c, stages)
@@ -94,14 +95,14 @@ func (h *Handler) CancelDeployTask(c *gin.Context) {
 	}
 	if err := h.Service.CancelTask(c.Request.Context(), id); err != nil {
 		if errors.Is(err, service.ErrTaskNotFound) {
-			util.Error(c, http.StatusNotFound, "DEPLOY_TASK_NOT_FOUND", "Deploy task not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.DEPLOY_TASK_NOT_FOUND, "Deploy task not found", nil)
 			return
 		}
 		if errors.Is(err, service.ErrTaskNotCancelable) {
-			util.Error(c, http.StatusConflict, "DEPLOY_TASK_NOT_CANCELABLE", "Deploy task is not pending or running", nil)
+			util.Error(c, http.StatusConflict, apierr.DEPLOY_TASK_NOT_CANCELABLE, "Deploy task is not pending or running", nil)
 			return
 		}
-		util.Error(c, http.StatusInternalServerError, "TASK_CANCEL_FAILED", "Failed to cancel task", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.TASK_CANCEL_FAILED, "Failed to cancel task", nil)
 		return
 	}
 	util.Accepted(c, gin.H{"task_id": id, "status": model.TaskCanceled})
@@ -119,13 +120,13 @@ func (h *Handler) AnalyzeDeployTask(c *gin.Context) {
 func (h *Handler) deployTaskError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrProjectBusy):
-		util.Error(c, http.StatusConflict, "PROJECT_DEPLOY_RUNNING", "Project already has a running deploy task", nil)
+		util.Error(c, http.StatusConflict, apierr.PROJECT_DEPLOY_RUNNING, "Project already has a running deploy task", nil)
 	case errors.Is(err, service.ErrMissingRollback):
-		util.Error(c, http.StatusUnprocessableEntity, "ROLLBACK_CMD_REQUIRED", "Project rollback_cmd is empty", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ROLLBACK_CMD_REQUIRED, "Project rollback_cmd is empty", nil)
 	case errors.Is(err, service.ErrServiceShuttingDown):
-		util.Error(c, http.StatusServiceUnavailable, "SERVICE_SHUTTING_DOWN", "Service is shutting down", nil)
+		util.Error(c, http.StatusServiceUnavailable, apierr.SERVICE_SHUTTING_DOWN, "Service is shutting down", nil)
 	default:
-		util.Error(c, http.StatusInternalServerError, "DEPLOY_TASK_CREATE_FAILED", "Failed to create deploy task", err.Error())
+		util.Error(c, http.StatusInternalServerError, apierr.DEPLOY_TASK_CREATE_FAILED, "Failed to create deploy task", err.Error())
 	}
 }
 
@@ -136,7 +137,7 @@ func (h *Handler) loadTask(c *gin.Context) (model.DeployTask, bool) {
 	}
 	var task model.DeployTask
 	if err := h.DB.First(&task, id).Error; err != nil {
-		util.Error(c, http.StatusNotFound, "DEPLOY_TASK_NOT_FOUND", "Deploy task not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.DEPLOY_TASK_NOT_FOUND, "Deploy task not found", nil)
 		return model.DeployTask{}, false
 	}
 	return task, true

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -22,7 +23,7 @@ func (h *Handler) ListBoards(c *gin.Context) {
 	archived := c.Query("archived") == "true" || c.Query("archived") == "1"
 	boards, err := h.Board.ListBoards(c.Request.Context(), archived)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "BOARD_LIST_FAILED", "Failed to list boards", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.BOARD_LIST_FAILED, "Failed to list boards", nil)
 		return
 	}
 	out := make([]board.BoardResponse, 0, len(boards))
@@ -40,17 +41,17 @@ func (h *Handler) CreateBoard(c *gin.Context) {
 		ProjectID   *uint64 `json:"project_id"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid board payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid board payload", nil)
 		return
 	}
 	name := strings.TrimSpace(payload.Name)
 	if name == "" {
-		util.Error(c, http.StatusUnprocessableEntity, "BOARD_NAME_REQUIRED", "Board name is required", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.BOARD_NAME_REQUIRED, "Board name is required", nil)
 		return
 	}
 	key := model.NormalizeBoardKey(payload.Key)
 	if key == "" {
-		util.Error(c, http.StatusUnprocessableEntity, "BOARD_KEY_INVALID", "Board key must be 2-10 characters, starting with a letter", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.BOARD_KEY_INVALID, "Board key must be 2-10 characters, starting with a letter", nil)
 		return
 	}
 	if !h.boardProjectExists(c, payload.ProjectID) {
@@ -58,7 +59,7 @@ func (h *Handler) CreateBoard(c *gin.Context) {
 	}
 	row := model.Board{Name: name, Key: key, Description: strings.TrimSpace(payload.Description), ProjectID: payload.ProjectID}
 	if err := h.Board.CreateBoard(c.Request.Context(), &row); err != nil {
-		util.Error(c, http.StatusConflict, "BOARD_KEY_TAKEN", "Board key is already in use", nil)
+		util.Error(c, http.StatusConflict, apierr.BOARD_KEY_TAKEN, "Board key is already in use", nil)
 		return
 	}
 	util.Created(c, h.Board.BoardResponse(c.Request.Context(), row))
@@ -85,14 +86,14 @@ func (h *Handler) UpdateBoard(c *gin.Context) {
 		Archived     *bool   `json:"archived"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid board payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid board payload", nil)
 		return
 	}
 	updates := map[string]interface{}{}
 	if payload.Name != nil {
 		name := strings.TrimSpace(*payload.Name)
 		if name == "" {
-			util.Error(c, http.StatusUnprocessableEntity, "BOARD_NAME_REQUIRED", "Board name is required", nil)
+			util.Error(c, http.StatusUnprocessableEntity, apierr.BOARD_NAME_REQUIRED, "Board name is required", nil)
 			return
 		}
 		updates["name"] = name
@@ -123,7 +124,7 @@ func (h *Handler) UpdateBoard(c *gin.Context) {
 		}
 	}
 	if err := h.Board.UpdateBoard(c.Request.Context(), row, updates); err != nil {
-		util.Error(c, http.StatusInternalServerError, "BOARD_UPDATE_FAILED", "Failed to update board", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.BOARD_UPDATE_FAILED, "Failed to update board", nil)
 		return
 	}
 	util.OK(c, h.Board.BoardResponse(c.Request.Context(), *row))
@@ -137,11 +138,11 @@ func (h *Handler) DeleteBoard(c *gin.Context) {
 	if err := h.Board.DeleteBoard(c.Request.Context(), id); err != nil {
 		switch {
 		case errors.Is(err, board.ErrBoardNotFound):
-			util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.BOARD_NOT_FOUND, "Board not found", nil)
 		case errors.Is(err, board.ErrBoardHasIssues):
-			util.Error(c, http.StatusConflict, "BOARD_HAS_ISSUES", "Delete or move the board's issues first", nil)
+			util.Error(c, http.StatusConflict, apierr.BOARD_HAS_ISSUES, "Delete or move the board's issues first", nil)
 		default:
-			util.Error(c, http.StatusInternalServerError, "BOARD_DELETE_FAILED", "Failed to delete board", nil)
+			util.Error(c, http.StatusInternalServerError, apierr.BOARD_DELETE_FAILED, "Failed to delete board", nil)
 		}
 		return
 	}
@@ -163,12 +164,12 @@ func (h *Handler) ListBoardIssues(c *gin.Context) {
 		Search:     c.Query("q"),
 	}
 	if filter.Status != "" && !model.IsIssueStatus(filter.Status) {
-		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_STATUS_INVALID", "Unknown issue status", gin.H{"allowed": model.IssueStatuses()})
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_STATUS_INVALID, "Unknown issue status", gin.H{"allowed": model.IssueStatuses()})
 		return
 	}
 	issues, err := h.Board.ListBoardIssues(c.Request.Context(), row.ID, filter)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "ISSUE_LIST_FAILED", "Failed to list issues", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.ISSUE_LIST_FAILED, "Failed to list issues", nil)
 		return
 	}
 	util.OK(c, h.Board.IssueResponse(c.Request.Context(), *row, issues))
@@ -188,7 +189,7 @@ func (h *Handler) CreateBoardIssue(c *gin.Context) {
 		Labels      []string `json:"labels"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid issue payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid issue payload", nil)
 		return
 	}
 	if !h.issueAssigneeExists(c, payload.AssigneeID) {
@@ -233,7 +234,7 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 		Labels        *[]string `json:"labels"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid issue payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid issue payload", nil)
 		return
 	}
 	// The changed fields are carried on a model value with the touched columns
@@ -245,7 +246,7 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 	if payload.Title != nil {
 		title := strings.TrimSpace(*payload.Title)
 		if title == "" {
-			util.Error(c, http.StatusUnprocessableEntity, "ISSUE_TITLE_REQUIRED", "Issue title is required", nil)
+			util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_TITLE_REQUIRED, "Issue title is required", nil)
 			return
 		}
 		changes.Title = title
@@ -258,7 +259,7 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 	if payload.Priority != nil {
 		priority := strings.TrimSpace(*payload.Priority)
 		if !model.IsIssuePriority(priority) {
-			util.Error(c, http.StatusUnprocessableEntity, "ISSUE_PRIORITY_INVALID", "Unknown issue priority", gin.H{"allowed": model.IssuePriorities()})
+			util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_PRIORITY_INVALID, "Unknown issue priority", gin.H{"allowed": model.IssuePriorities()})
 			return
 		}
 		changes.Priority = priority
@@ -292,12 +293,12 @@ func (h *Handler) UpdateIssue(c *gin.Context) {
 	}
 	if len(changed) > 0 {
 		if err := h.Board.UpdateIssueFields(c.Request.Context(), issue.ID, &changes, changed); err != nil {
-			util.Error(c, http.StatusInternalServerError, "ISSUE_UPDATE_FAILED", "Failed to update issue", nil)
+			util.Error(c, http.StatusInternalServerError, apierr.ISSUE_UPDATE_FAILED, "Failed to update issue", nil)
 			return
 		}
 	}
 	if err := h.Board.ReloadIssue(c.Request.Context(), issue); err != nil {
-		util.Error(c, http.StatusInternalServerError, "ISSUE_UPDATE_FAILED", "Failed to update issue", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.ISSUE_UPDATE_FAILED, "Failed to update issue", nil)
 		return
 	}
 	if payload.Description != nil {
@@ -321,7 +322,7 @@ func (h *Handler) MoveIssue(c *gin.Context) {
 		BeforeID uint64 `json:"before_id"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid move payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid move payload", nil)
 		return
 	}
 	status := strings.TrimSpace(payload.Status)
@@ -381,7 +382,7 @@ func (h *Handler) StreamBoard(c *gin.Context) {
 func (h *Handler) ListBoardUsers(c *gin.Context) {
 	users, err := h.Board.ListBoardUsers(c.Request.Context())
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "USER_LIST_FAILED", "Failed to list users", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.USER_LIST_FAILED, "Failed to list users", nil)
 		return
 	}
 	util.OK(c, users)
@@ -398,7 +399,7 @@ func (h *Handler) ListBoardLabels(c *gin.Context) {
 	}
 	labels, err := h.Board.ListBoardLabels(c.Request.Context(), row.ID)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "LABEL_LIST_FAILED", "Failed to list labels", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.LABEL_LIST_FAILED, "Failed to list labels", nil)
 		return
 	}
 	util.OK(c, labels)
@@ -417,7 +418,7 @@ func (h *Handler) loadBoard(c *gin.Context) (*model.Board, bool) {
 	}
 	row, err := h.Board.LoadBoard(c.Request.Context(), id)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.BOARD_NOT_FOUND, "Board not found", nil)
 		return nil, false
 	}
 	return row, true
@@ -431,9 +432,9 @@ func (h *Handler) loadIssue(c *gin.Context) (*model.Issue, *model.Board, bool) {
 	issue, row, err := h.Board.LoadIssue(c.Request.Context(), id)
 	if err != nil {
 		if errors.Is(err, board.ErrIssueNotFound) {
-			util.Error(c, http.StatusNotFound, "ISSUE_NOT_FOUND", "Issue not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.ISSUE_NOT_FOUND, "Issue not found", nil)
 		} else {
-			util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.BOARD_NOT_FOUND, "Board not found", nil)
 		}
 		return nil, nil, false
 	}
@@ -445,7 +446,7 @@ func (h *Handler) boardProjectExists(c *gin.Context, projectID *uint64) bool {
 		return true
 	}
 	if err := h.Board.ProjectExists(c.Request.Context(), *projectID); err != nil {
-		util.Error(c, http.StatusUnprocessableEntity, "PROJECT_NOT_FOUND", "Linked project not found", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.PROJECT_NOT_FOUND, "Linked project not found", nil)
 		return false
 	}
 	return true
@@ -456,7 +457,7 @@ func (h *Handler) issueAssigneeExists(c *gin.Context, assigneeID *uint64) bool {
 		return true
 	}
 	if err := h.Board.AssigneeExists(c.Request.Context(), *assigneeID); err != nil {
-		util.Error(c, http.StatusUnprocessableEntity, "ASSIGNEE_NOT_FOUND", "Assignee not found", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ASSIGNEE_NOT_FOUND, "Assignee not found", nil)
 		return false
 	}
 	return true
@@ -465,17 +466,17 @@ func (h *Handler) issueAssigneeExists(c *gin.Context, assigneeID *uint64) bool {
 func (h *Handler) issueError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, board.ErrIssueNotFound):
-		util.Error(c, http.StatusNotFound, "ISSUE_NOT_FOUND", "Issue not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.ISSUE_NOT_FOUND, "Issue not found", nil)
 	case errors.Is(err, board.ErrBoardNotFound):
-		util.Error(c, http.StatusNotFound, "BOARD_NOT_FOUND", "Board not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.BOARD_NOT_FOUND, "Board not found", nil)
 	case errors.Is(err, board.ErrIssueTitleEmpty):
-		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_TITLE_REQUIRED", "Issue title is required", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_TITLE_REQUIRED, "Issue title is required", nil)
 	case errors.Is(err, board.ErrInvalidStatus):
-		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_STATUS_INVALID", "Unknown issue status", gin.H{"allowed": model.IssueStatuses()})
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_STATUS_INVALID, "Unknown issue status", gin.H{"allowed": model.IssueStatuses()})
 	case errors.Is(err, board.ErrInvalidPriority):
-		util.Error(c, http.StatusUnprocessableEntity, "ISSUE_PRIORITY_INVALID", "Unknown issue priority", gin.H{"allowed": model.IssuePriorities()})
+		util.Error(c, http.StatusUnprocessableEntity, apierr.ISSUE_PRIORITY_INVALID, "Unknown issue priority", gin.H{"allowed": model.IssuePriorities()})
 	default:
-		util.Error(c, http.StatusInternalServerError, "ISSUE_WRITE_FAILED", "Failed to write issue", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.ISSUE_WRITE_FAILED, "Failed to write issue", nil)
 	}
 }
 
