@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
+	"github.com/hellodeveye/postdare-go/internal/app/user"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
@@ -21,7 +22,10 @@ type Handler struct {
 	Service *service.Service
 	// Board is the application layer for the board, issue and comment domain:
 	// the business rules and the queries, with no HTTP in them.
-	Board      *board.BoardService
+	Board *board.BoardService
+	// User is the application layer for the user domain: the accounts, the
+	// credentials they hold and the rules about changing them.
+	User       *user.UserService
 	Hub        *sse.Hub
 	AppVersion string
 }
@@ -37,6 +41,7 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		Config:     cfg,
 		Service:    svc,
 		Board:      board.New(database, hub, svc.Logger, svc),
+		User:       user.New(database),
 		Hub:        hub,
 		AppVersion: appVersion,
 	}
