@@ -1,5 +1,5 @@
 import { isValidElement, useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Copy, Maximize2, Minus, Plus, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, CircleMinus, Copy, Maximize2, Minus, Plus, ShieldAlert, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
@@ -25,6 +25,7 @@ export const reportTypeLabel = (type: string) => reportTypeLabels[type] ?? "Repo
 const conclusionLabels: Record<string, string> = {
   passed: "No issues found",
   issues_found: "Issues found",
+  skipped: "No report was produced",
 };
 
 function conclusionLabel(conclusion: string) {
@@ -40,7 +41,19 @@ export function ReportBody({ report }: { report: Report }) {
   const counts = countIssues(issues);
   // A run can succeed and still report findings, so a green tick is only right
   // when the review came back with nothing to fix.
-  const verdict = report.status !== "success" ? "failed" : counts.high + counts.medium + counts.low > 0 ? "attention" : "clear";
+  //
+  // "skipped" is its own verdict, not a failed one: the server skips a report
+  // when there was nothing to review -- a rollback task, for instance -- and
+  // the deploy did not go wrong. Showing it as a failure tells the reader the
+  // deploy broke when it did not.
+  const verdict =
+    report.status === "skipped"
+      ? "skipped"
+      : report.status !== "success"
+        ? "failed"
+        : counts.high + counts.medium + counts.low > 0
+          ? "attention"
+          : "clear";
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef<number | null>(null);
 
@@ -78,7 +91,15 @@ export function ReportBody({ report }: { report: Report }) {
             leaving a hole beside the counts. */}
         <div className="report-verdict">
           <h2 id="report-summary">
-            {verdict === "clear" ? <CheckCircle2 className="h-5 w-5 flex-none text-success" /> : <AlertTriangle className={`h-5 w-5 flex-none ${verdict === "failed" ? "text-danger" : "text-warning"}`} />}
+            {verdict === "clear" ? (
+              <CheckCircle2 className="h-5 w-5 flex-none text-success" />
+            ) : verdict === "skipped" ? (
+              // Nothing was reviewed, so nothing went wrong: a quiet marker,
+              // not the red one that says the deploy failed.
+              <CircleMinus className="h-5 w-5 flex-none text-muted" />
+            ) : (
+              <AlertTriangle className={`h-5 w-5 flex-none ${verdict === "failed" ? "text-danger" : "text-warning"}`} />
+            )}
             {conclusionLabel(report.conclusion)}
           </h2>
           <div className="risk-counts" aria-label="Issue counts">
