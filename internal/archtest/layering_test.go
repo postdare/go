@@ -264,38 +264,63 @@ func TestHandlerDoesNotCallTheServiceLayer(t *testing.T) {
 		exceptions := serviceCallExceptions[name]
 
 		ast.Inspect(file.File, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
+			decl, ok := node.(*ast.FuncDecl)
 			if !ok {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
+			// The names that stand for the service layer inside this
+			// function: the handler's own field, and any local variable
+			// it was copied into.
+			//
+			// The copy matters. A handler that writes
+			//
+			//	svc := h.Service
+			//	svc.SaveAttachment(...)
+			//
+			// is calling the service layer just as much as one that writes
+			// h.Service.SaveAttachment(...), and a check that only knows
+			// the second shape is a check with a hole in it.
+			aliases := serviceLayerAliases(decl)
+
+			ast.Inspect(decl.Body, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				// The receiver is either the handler's own field --
+				// h.Service.SaveAttachment -- or a local variable the
+				// service layer was copied into -- svc.SaveAttachment.
+				var through string
+				switch receiver := selector.X.(type) {
+				case *ast.SelectorExpr:
+					outer, ok := receiver.X.(*ast.Ident)
+					if !ok || receiver.Sel.Name != "Service" {
+						return true
+					}
+					if !aliases[outer.Name+".Service"] {
+						return true
+					}
+					through = outer.Name + ".Service"
+				case *ast.Ident:
+					if !aliases[receiver.Name] {
+						return true
+					}
+					through = receiver.Name
+				default:
+					return true
+				}
+				line := file.Fset.Position(call.Pos()).Line
+				if reason, excepted := exceptions[line]; excepted {
+					_ = reason
+					return true
+				}
+				offenders = append(offenders, file.PositionOf(call.Pos())+": the handler calls the service layer through "+through+"."+selector.Sel.Name)
 				return true
-			}
-			receiver, ok := selector.X.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			// h.Service.SaveAttachment(...) and friends.
-			if receiver.Sel.Name != "Service" {
-				return true
-			}
-			outer, ok := receiver.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			// The receiver of the receiver is the handler; only then is
-			// this a call into the service layer rather than a call on
-			// some unrelated "Service" field.
-			if outer.Name != "h" {
-				return true
-			}
-			line := file.Fset.Position(call.Pos()).Line
-			if reason, excepted := exceptions[line]; excepted {
-				_ = reason
-				return true
-			}
-			offenders = append(offenders, file.PositionOf(call.Pos())+": the handler calls h.Service."+selector.Sel.Name)
+			})
 			return true
 		})
 	}
@@ -310,6 +335,59 @@ func TestHandlerDoesNotCallTheServiceLayer(t *testing.T) {
 			"with the line, the reason and the condition for removing it.",
 			strings.Join(offenders, "\n  "))
 	}
+}
+
+// serviceLayerAliases returns the names that stand for the service layer
+// inside a function.
+//
+// The handler's receiver is one of them: h.Service is the field the
+// wiring is reached through. A local variable it was copied into is
+// another: the copy is the same object under another name, and a call
+// through it is a call into the service layer.
+//
+// The copies are found by their right-hand side, so the name a copy is
+// given does not matter -- only what it was copied from does.
+//
+// The result is the set of names a call may be made *through*. It is not
+// the set of names that hold the service layer: h itself is in the first
+// set but not in the second, because h.loadBoard is the handler's own
+// method and not the wiring.
+func serviceLayerAliases(decl *ast.FuncDecl) map[string]bool {
+	aliases := map[string]bool{}
+
+	// The handler's own field, h.Service.
+	if decl.Recv != nil {
+		for _, field := range decl.Recv.List {
+			for _, name := range field.Names {
+				aliases[name.Name+".Service"] = true
+			}
+		}
+	}
+
+	// Local variables copied from one of those.
+	ast.Inspect(decl.Body, func(node ast.Node) bool {
+		statement, ok := node.(*ast.AssignStmt)
+		if !ok || len(statement.Lhs) != 1 || len(statement.Rhs) != 1 {
+			return true
+		}
+		left, ok := statement.Lhs[0].(*ast.Ident)
+		if !ok {
+			return true
+		}
+		right, ok := statement.Rhs[0].(*ast.SelectorExpr)
+		if !ok || right.Sel.Name != "Service" {
+			return true
+		}
+		outer, ok := right.X.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if aliases[outer.Name+".Service"] {
+			aliases[left.Name] = true
+		}
+		return true
+	})
+	return aliases
 }
 
 // The exceptions above must not rot. An exception whose line no longer
@@ -527,12 +605,24 @@ func TestHandlerDoesNotReachTheDatabase(t *testing.T) {
 	}
 }
 
+// handlerConstructor is the one function in the HTTP layer that is allowed
+// to take a database handle.
+//
+// handler.New has to build the application layers that need one --
+// board.New(database, ...), user.New(database) and so on. The handle is
+// passed on and not kept: the Handler has no database field, so the
+// transport cannot query with it.
+//
+// The exemption names this one function rather than any function called
+// New. An exemption written as a name is a loophole: a helper called New
+// that hands a handle to a request path would slip through it, and the
+// rule would be "no function may be called New" rather than the rule it
+// means.
+const handlerConstructor = "New"
+
 // gormDBParams returns the positions of a function's *gorm.DB parameters.
 //
-// The constructor is exempt. handler.New takes a database handle because it
-// has to build the application layers that need one -- board.New(database,
-// ...), user.New(database) and so on. The handle is passed on and not kept:
-// the Handler has no database field, so the transport cannot query with it.
+// The constructor is exempt, for the reason above.
 //
 // A method that takes the handle is a different thing: a request handler
 // that receives a database handle can query the database, and that is the
@@ -542,7 +632,7 @@ func gormDBParams(file SourceFile, decl *ast.FuncDecl) []string {
 	if decl.Type.Params == nil {
 		return nil
 	}
-	if decl.Name.Name == "New" {
+	if isHandlerConstructor(decl) {
 		return nil
 	}
 	for _, field := range decl.Type.Params.List {
@@ -556,6 +646,41 @@ func gormDBParams(file SourceFile, decl *ast.FuncDecl) []string {
 		offenders = append(offenders, file.Position(field.Type)+": "+decl.Name.Name+" takes a *gorm.DB as "+names)
 	}
 	return offenders
+}
+
+// isHandlerConstructor reports whether a function is the HTTP layer's
+// constructor.
+//
+// The constructor is the package-level New in router.go: the function that
+// builds the Handler and, with it, the application layers. It is found by
+// where it is declared and what it returns, not by its name alone -- a
+// helper called New somewhere else in the package is not the constructor,
+// and must not inherit its exemption.
+func isHandlerConstructor(decl *ast.FuncDecl) bool {
+	if decl.Name.Name != handlerConstructor {
+		return false
+	}
+	// A constructor returns the thing it builds.
+	if decl.Type.Results == nil || len(decl.Type.Results.List) != 1 {
+		return false
+	}
+	pointer, ok := decl.Type.Results.List[0].Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	switch written := pointer.X.(type) {
+	case *ast.Ident:
+		// Inside the package the Handler is spelled *Handler.
+		return written.Name == "Handler"
+	case *ast.SelectorExpr:
+		// Outside the package it is spelled *handler.Handler.
+		qualifier, ok := written.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		return qualifier.Name == "handler" && written.Sel.Name == "Handler"
+	}
+	return false
 }
 
 // structField is one field of a struct type, with the position of its type.
