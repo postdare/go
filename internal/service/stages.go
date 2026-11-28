@@ -192,3 +192,15 @@ func (s *Service) startStage(ctx context.Context, task *model.DeployTask, name s
 	_ = s.DB.WithContext(ctx).Create(&stage).Error
 	return stage
 }
+
+// StartStage opens a deploy stage. It is the port the report application layer
+// borrows: the report capture is recorded on a deploy stage, and it does not
+// own the stage rows.
+func (s *Service) StartStage(ctx context.Context, task *model.DeployTask, name string) model.DeployTaskStage {
+	return s.startStage(ctx, task, name)
+}
+
+// SaveStage stores how a deploy stage ended.
+func (s *Service) SaveStage(ctx context.Context, stage model.DeployTaskStage) error {
+	return s.DB.WithContext(ctx).Save(&stage).Error
+}

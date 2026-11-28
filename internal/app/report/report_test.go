@@ -1,4 +1,4 @@
-package service
+package report
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestReportCapturePersistsStructuredReport(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "app", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -20,16 +20,15 @@ func TestReportCapturePersistsStructuredReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := `{"report_type":"ai_review","status":"success","conclusion":"issues_found","summary":"one issue","issues":[{"severity":"high","title":"race","location":"main.go:10"}],"markdown":"# Review"}`
-	outcome, err := svc.runReportCommandStage(context.Background(), project, &task, "ai_review", "printf '%s' '"+payload+"'", model.ReportTypeAIReview)
-	if err != nil || outcome != stageOK {
-		t.Fatalf("expected non-blocking success, got outcome=%v err=%v", outcome, err)
-	}
-	var report model.Report
-	if err := svc.DB.Where("task_id = ?", task.ID).First(&report).Error; err != nil {
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "printf '%s' '"+payload+"'", model.ReportTypeAIReview); err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != model.ReportSuccess || report.Conclusion != "issues_found" || len(report.Issues) != 1 || report.CommitID != "HEAD" {
-		t.Fatalf("unexpected report: %+v", report)
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != model.ReportSuccess || row.Conclusion != "issues_found" || len(row.Issues) != 1 || row.CommitID != "HEAD" {
+		t.Fatalf("unexpected report: %+v", row)
 	}
 	logBytes, err := os.ReadFile(task.LogFile)
 	if err != nil {
@@ -41,7 +40,7 @@ func TestReportCapturePersistsStructuredReport(t *testing.T) {
 }
 
 func TestInvalidReportDoesNotFailDeployOutcome(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "invalid", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -50,21 +49,20 @@ func TestInvalidReportDoesNotFailDeployOutcome(t *testing.T) {
 	if err := svc.DB.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	outcome, err := svc.runReportCommandStage(context.Background(), project, &task, "ai_review", "printf not-json", model.ReportTypeAIReview)
-	if err != nil || outcome != stageOK {
-		t.Fatalf("report errors must not alter deploy outcome: %v %v", outcome, err)
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "printf not-json", model.ReportTypeAIReview); err != nil {
+		t.Fatalf("report errors must not alter deploy outcome: %v", err)
 	}
-	var report model.Report
-	if err := svc.DB.Where("task_id = ?", task.ID).First(&report).Error; err != nil {
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != model.ReportFailed || !strings.Contains(report.ErrorMessage, "invalid JSON") {
-		t.Fatalf("unexpected failed report: %+v", report)
+	if row.Status != model.ReportFailed || !strings.Contains(row.ErrorMessage, "invalid JSON") {
+		t.Fatalf("unexpected failed report: %+v", row)
 	}
 }
 
 func TestRollbackReportIsSkipped(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "rollback-report", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -73,18 +71,18 @@ func TestRollbackReportIsSkipped(t *testing.T) {
 	if err := svc.DB.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, _ = svc.runReportCommandStage(context.Background(), project, &task, "ai_review", "exit 99", model.ReportTypeAIReview)
-	var report model.Report
-	if err := svc.DB.Where("task_id = ?", task.ID).First(&report).Error; err != nil {
+	_ = svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "exit 99", model.ReportTypeAIReview)
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != model.ReportSkipped {
-		t.Fatalf("expected skipped, got %s", report.Status)
+	if row.Status != model.ReportSkipped {
+		t.Fatalf("expected skipped, got %s", row.Status)
 	}
 }
 
 func TestWebhookReportWithoutCommitRangeIsRecordedFailed(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "missing-commit", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -93,16 +91,15 @@ func TestWebhookReportWithoutCommitRangeIsRecordedFailed(t *testing.T) {
 	if err := svc.DB.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	outcome, err := svc.runReportCommandStage(context.Background(), project, &task, "ai_review", "exit 99", model.ReportTypeAIReview)
-	if outcome != stageOK || err != nil {
-		t.Fatalf("unexpected outcome %v, %v", outcome, err)
-	}
-	var report model.Report
-	if err := svc.DB.Where("task_id = ?", task.ID).First(&report).Error; err != nil {
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "exit 99", model.ReportTypeAIReview); err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != model.ReportFailed || !strings.Contains(report.ErrorMessage, "commit") {
-		t.Fatalf("unexpected report: %+v", report)
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != model.ReportFailed || !strings.Contains(row.ErrorMessage, "commit") {
+		t.Fatalf("unexpected report: %+v", row)
 	}
 }
 
@@ -120,7 +117,7 @@ func TestCaptureAsSelectsReportType(t *testing.T) {
 		t.Fatalf("unknown capture_as must be rejected, got %q", got)
 	}
 
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "capture-as", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -130,45 +127,45 @@ func TestCaptureAsSelectsReportType(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := `{"report_type":"perf_scan","status":"success","conclusion":"passed","issues":[],"markdown":""}`
-	if _, err := svc.runReportCommandStage(context.Background(), project, &task, "ai_review", "printf '%s' '"+payload+"'", model.ReportTypeAIReview); err != nil {
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "printf '%s' '"+payload+"'", model.ReportTypeAIReview); err != nil {
 		t.Fatal(err)
 	}
-	var report model.Report
-	if err := svc.DB.Where("task_id = ?", task.ID).First(&report).Error; err != nil {
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if report.Type != model.ReportTypeAIReview {
-		t.Fatalf("report must be stored under the stage's type, got %q", report.Type)
+	if row.Type != model.ReportTypeAIReview {
+		t.Fatalf("report must be stored under the stage's type, got %q", row.Type)
 	}
-	if report.Status != model.ReportFailed || !strings.Contains(report.ErrorMessage, "report_type") {
-		t.Fatalf("a mismatched report_type must be rejected: %+v", report)
+	if row.Status != model.ReportFailed || !strings.Contains(row.ErrorMessage, "report_type") {
+		t.Fatalf("a mismatched report_type must be rejected: %+v", row)
 	}
 	// Naming the rule without the output leaves nothing to look at: a script that
 	// sent the wrong type and one that sent a fragment of a report read alike.
-	if !strings.Contains(report.ErrorMessage, "perf_scan") {
-		t.Fatalf("the error must quote the output it rejected: %q", report.ErrorMessage)
+	if !strings.Contains(row.ErrorMessage, "perf_scan") {
+		t.Fatalf("the error must quote the output it rejected: %q", row.ErrorMessage)
 	}
 }
 
 // A notification link must survive being asked for again: a task with two
 // outbound webhook stages would otherwise leave the first card's button dead.
 func TestEnsureReportShareReusesLinkAndRotateInvalidatesIt(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	svc.Config.JWT.Secret = "test-secret"
 	svc.Config.Server.PublicURL = "https://postdare.example.com/"
-	report := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 1, Status: model.ReportSuccess}
-	if err := svc.DB.Create(&report).Error; err != nil {
+	row := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 1, Status: model.ReportSuccess}
+	if err := svc.DB.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
 
-	_, first, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, first, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(first, "https://postdare.example.com/reports/1#token=") {
 		t.Fatalf("unexpected share url %q", first)
 	}
-	_, second, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, second, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +174,7 @@ func TestEnsureReportShareReusesLinkAndRotateInvalidatesIt(t *testing.T) {
 	}
 
 	var stored model.Report
-	if err := svc.DB.First(&stored, report.ID).Error; err != nil {
+	if err := svc.DB.First(&stored, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
 	token := strings.SplitN(first, "#token=", 2)[1]
@@ -185,14 +182,14 @@ func TestEnsureReportShareReusesLinkAndRotateInvalidatesIt(t *testing.T) {
 		t.Fatal("the raw share token must not be stored, only its digest")
 	}
 
-	_, rotated, rotatedURL, err := svc.RotateReportShare(context.Background(), report.ID)
+	_, rotated, rotatedURL, err := svc.RotateReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rotated == token || rotatedURL == first {
 		t.Fatal("rotate must invalidate the previous link")
 	}
-	_, afterRotate, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, afterRotate, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,22 +201,22 @@ func TestEnsureReportShareReusesLinkAndRotateInvalidatesIt(t *testing.T) {
 // Re-capturing a report keeps its share link alive, so a link already delivered
 // to a chat channel still resolves.
 func TestSaveReportPreservesShareState(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	svc.Config.JWT.Secret = "test-secret"
-	report := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 7, Status: model.ReportSuccess}
-	if err := svc.DB.Create(&report).Error; err != nil {
+	row := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 7, Status: model.ReportSuccess}
+	if err := svc.DB.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, url, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, url, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	recaptured := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 7, Status: model.ReportSuccess, Summary: "second run"}
-	if err := svc.saveReport(context.Background(), &recaptured); err != nil {
+	if err := svc.SaveReport(context.Background(), &recaptured); err != nil {
 		t.Fatal(err)
 	}
-	_, afterSave, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, afterSave, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,24 +229,24 @@ func TestSaveReportPreservesShareState(t *testing.T) {
 // notice the derived token no longer verifies and mint a working link instead of
 // handing out one that resolves to nothing.
 func TestEnsureReportShareRecoversFromSecretRotation(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	svc.Config.JWT.Secret = "original-secret"
-	report := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 3, Status: model.ReportSuccess}
-	if err := svc.DB.Create(&report).Error; err != nil {
+	row := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 3, Status: model.ReportSuccess}
+	if err := svc.DB.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := svc.EnsureReportShare(context.Background(), report.ID); err != nil {
+	if _, _, err := svc.EnsureReportShare(context.Background(), row.ID); err != nil {
 		t.Fatal(err)
 	}
 
 	svc.Config.JWT.Secret = "rotated-secret"
-	_, url, err := svc.EnsureReportShare(context.Background(), report.ID)
+	_, url, err := svc.EnsureReportShare(context.Background(), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := strings.SplitN(url, "#token=", 2)[1]
 	var stored model.Report
-	if err := svc.DB.First(&stored, report.ID).Error; err != nil {
+	if err := svc.DB.First(&stored, row.ID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if stored.ShareTokenHash != HashReportToken(token) {
@@ -319,7 +316,7 @@ func TestDiffHunkBudgetDropsLaterExcerpts(t *testing.T) {
 // A failed or skipped capture never reaches normalizeReportIssues, and a nil
 // slice persists as JSON null, which breaks any client that iterates the list.
 func TestFailedReportStillHasAnIssueList(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "null-issues", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -329,7 +326,7 @@ func TestFailedReportStillHasAnIssueList(t *testing.T) {
 		if err := svc.DB.Create(&task).Error; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.runReportCommandStage(context.Background(), project, &task, "review", command, model.ReportTypeAIReview); err != nil {
+		if err := svc.RunReportCommandStage(context.Background(), project, &task, "review", command, model.ReportTypeAIReview); err != nil {
 			t.Fatal(err)
 		}
 		var stored model.Report
@@ -345,7 +342,7 @@ func TestFailedReportStillHasAnIssueList(t *testing.T) {
 // An invalid-JSON failure must say what the script printed, not only how the
 // parser objected: the output is the part that says where to look.
 func TestInvalidJSONErrorShowsWhatTheScriptPrinted(t *testing.T) {
-	svc := newTestService(t)
+	svc, _ := newTestReportService(t)
 	project := model.Project{Name: "app", ProjectKey: "preview", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
 	if err := svc.DB.Create(&project).Error; err != nil {
 		t.Fatal(err)
@@ -354,7 +351,7 @@ func TestInvalidJSONErrorShowsWhatTheScriptPrinted(t *testing.T) {
 	if err := svc.DB.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.runReportCommandStage(context.Background(), project, &task, "review",
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "review",
 		`printf '%s' '{"report_type":"ai_review"} and a trailing sentence'`, model.ReportTypeAIReview); err != nil {
 		t.Fatal(err)
 	}

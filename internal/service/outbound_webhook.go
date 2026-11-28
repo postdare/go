@@ -33,7 +33,7 @@ func (s *Service) runOutboundWebhookStage(ctx context.Context, project model.Pro
 			report = &found
 			// Ensure, never rotate: two notification stages on one task must link
 			// to the same report, and the earlier card's button must keep working.
-			if shared, url, shareErr := s.EnsureReportShare(ctx, found.ID); shareErr == nil {
+			if shared, url, shareErr := s.Reports.EnsureReportShare(ctx, found.ID); shareErr == nil {
 				report = &shared
 				reportURL = url
 			}

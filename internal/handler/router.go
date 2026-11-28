@@ -8,6 +8,7 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/app/dashboard"
+	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/app/settings"
 	"github.com/hellodeveye/postdare-go/internal/app/user"
 	"github.com/hellodeveye/postdare-go/internal/config"
@@ -35,7 +36,11 @@ type Handler struct {
 	// Settings is the application layer for the settings domain: the metadata
 	// that may be stored, and the rule about which of it may be written, with
 	// no HTTP in them.
-	Settings   *settings.SettingsService
+	Settings *settings.SettingsService
+	// Reports is the application layer for the report domain: the reports
+	// themselves, the capture that writes them and the share links that let
+	// a reader without access see one.
+	Reports    *report.ReportService
 	Hub        *sse.Hub
 	AppVersion string
 }
@@ -54,6 +59,7 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		User:       user.New(database),
 		Dashboard:  dashboard.New(database),
 		Settings:   settings.New(database, cfg),
+		Reports:    svc.Reports,
 		Hub:        hub,
 		AppVersion: appVersion,
 	}
