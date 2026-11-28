@@ -599,9 +599,28 @@ func structFields(file SourceFile) []structField {
 //
 // The receiver is checked, because the method names alone would be wrong:
 // the router group and the query builder both have a Group method. The
-// receiver is what tells them apart, and the receiver's type is read from
-// the function's own declarations -- the parameters, the receiver and the
-// local variables whose type is written down.
+// receiver is what tells them apart.
+//
+// The receiver's shape is what the check reads:
+//
+//   - a name bound to an HTTP type in this function -- a gin engine, a
+//     router group -- is fine, whatever the method is called.
+//
+//   - a name bound to a database handle is exactly what the rule forbids.
+//
+//   - a receiver that is a call or a field access is a value whose type is
+//     not written down here. A query builder arrives this way whenever the
+//     handle is reached through a helper -- h.database().Where(...) -- and
+//     that is the shape the rule is most often broken in, so it is
+//     reported.
+//
+//   - a name whose type is not written down is reported too, for the same
+//     reason: the check would rather over-report on an untyped local than
+//     miss a query.
+//
+// The method names that the HTTP layer shares with something else -- Group
+// on a router group, Scan on a scanner -- are left alone when the receiver
+// is not written down, because there the ambiguity is real.
 func queryBuilderCalls(file SourceFile) []string {
 	var offenders []string
 
@@ -611,9 +630,7 @@ func queryBuilderCalls(file SourceFile) []string {
 			return true
 		}
 		// The names bound to a known HTTP type in this function.
-		httpNames := IdentifiersOfType(decl, func(expr ast.Expr) bool {
-			return isKnownNonDatabaseType(expr)
-		})
+		httpNames := IdentifiersOfType(decl, isKnownNonDatabaseType)
 		// The names bound to a database handle in this function.
 		databaseNames := IdentifiersOfType(decl, IsGormDBType)
 
@@ -630,23 +647,40 @@ func queryBuilderCalls(file SourceFile) []string {
 			if !gormQueryMethods[name] && !nonDatabaseMethodNames[name] {
 				return true
 			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok {
+
+			// A receiver that is written with a type the HTTP layer owns
+			// is fine, whatever the method is called.
+			if isKnownNonDatabaseType(selector.X) {
 				return true
 			}
-			// A receiver that is known to be an HTTP type is fine, whatever
-			// the method is called.
+			// A receiver that is written with the database type is what
+			// the rule forbids.
+			if IsGormDBType(selector.X) {
+				offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a database handle")
+				return true
+			}
+
+			receiver, isName := selector.X.(*ast.Ident)
+			if !isName {
+				// The receiver is a call or a field access: a value whose
+				// type is not written here. It is reported, because that is
+				// how a query builder arrives when the handle is reached
+				// through a helper.
+				offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a value the handler obtained at runtime")
+				return true
+			}
+
+			// A name bound to an HTTP type in this function is fine.
 			if httpNames[receiver.Name] {
 				return true
 			}
-			// A receiver that is known to be a database handle is exactly
-			// what the rule forbids.
+			// A name bound to a database handle is what the rule forbids.
 			if databaseNames[receiver.Name] {
 				offenders = append(offenders, file.PositionOf(call.Pos())+": "+receiver.Name+"."+name+" is a database query")
 				return true
 			}
-			// A receiver whose type is not written down: the check cannot
-			// tell what it is. It is reported when the method is one only a
+			// A name whose type is not written down: the check cannot tell
+			// what it is. It is reported when the method is one only a
 			// query builder has, and left alone when the name is one the
 			// HTTP layer shares with something else.
 			if nonDatabaseMethodNames[name] {
