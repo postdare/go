@@ -13,8 +13,8 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -121,8 +121,8 @@ func setupAuthFlowTest(t *testing.T, mustChangePassword bool) (*gorm.DB, *gin.En
 	}
 	cfg := &config.Config{JWT: config.JWTConfig{Secret: "test-secret", ExpireHours: 72}}
 	hub := sse.NewHub()
-	svc := service.New(database, cfg, hub, zap.NewNop())
-	h := New(database, cfg, svc, hub, "")
+	srv := wire.New(database, cfg, hub, zap.NewNop())
+	h := New(srv, "")
 	router := gin.New()
 	router.Use(middleware.RequestID())
 	RegisterRoutes(router, h)

@@ -12,8 +12,8 @@ import (
 	reportapp "github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -93,8 +93,8 @@ func setupReportHandlerTest(t *testing.T) (*gorm.DB, *gin.Engine, model.Report) 
 		t.Fatal(err)
 	}
 	cfg := &config.Config{Server: config.ServerConfig{PublicURL: "https://go.postdare.com"}}
-	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := New(database, cfg, svc, sse.NewHub(), "")
+	srv := wire.New(database, cfg, sse.NewHub(), zap.NewNop())
+	h := New(srv, "")
 	router := gin.New()
 	router.GET("/public/reports/:report_id", h.GetPublicReport)
 	router.POST("/reports/:report_id/share", h.ShareReport)

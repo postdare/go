@@ -13,8 +13,8 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -32,7 +32,7 @@ func setupBoardArchiveTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "")
+	h := New(wire.New(database, cfg, hub, zap.NewNop()), "")
 	router := gin.New()
 	router.GET("/boards", h.ListBoards)
 	router.PATCH("/boards/:board_id", h.UpdateBoard)

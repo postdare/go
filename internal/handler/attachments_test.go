@@ -14,7 +14,6 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -33,7 +32,7 @@ func setupAttachmentTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := &Handler{Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Attachments: attachment.New(database, cfg, zap.NewNop()), Hub: hub}
+	h := &Handler{Config: cfg, Attachments: attachment.New(database, cfg, zap.NewNop()), Hub: hub}
 	router := gin.New()
 	router.POST("/attachments", h.UploadAttachment)
 	return database, router
