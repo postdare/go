@@ -67,7 +67,7 @@ func (h *Handler) UpdateProject(c *gin.Context) {
 			util.Error(c, http.StatusUnprocessableEntity, apierr.INVALID_PROJECT, err.Error(), nil)
 			return
 		}
-		util.Error(c, http.StatusConflict, "PROJECT_UPDATE_FAILED", "Failed to update project", err.Error())
+		util.Error(c, http.StatusConflict, apierr.PROJECT_UPDATE_FAILED, "Failed to update project", err.Error())
 		return
 	}
 	util.OK(c, project.MaskProject(*updated))
