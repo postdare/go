@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	reportapp "github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -131,7 +132,7 @@ func TestPublicReportAcceptsPreUpgradeToken(t *testing.T) {
 	legacyToken := "0Vv0legacy-token-minted-before-the-salt-column"
 	if err := database.Model(&model.Report{}).Where("id = ?", report.ID).Updates(map[string]interface{}{
 		"share_enabled":    true,
-		"share_token_hash": service.HashReportToken(legacyToken),
+		"share_token_hash": reportapp.HashReportToken(legacyToken),
 		"share_salt":       "",
 	}).Error; err != nil {
 		t.Fatal(err)

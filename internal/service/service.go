@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/notifier"
@@ -32,6 +33,11 @@ type Service struct {
 	Hub      *sse.Hub
 	Notifier *notifier.Notifier
 	Logger   *zap.Logger
+	// Reports is the application layer for the report domain. The deploy
+	// pipeline is one of its callers -- a report is captured as a deploy
+	// stage -- so it is built here and handed to the HTTP layer rather than
+	// built twice.
+	Reports *report.ReportService
 
 	cancelMu     sync.Mutex
 	cancels      map[uint64]context.CancelFunc
@@ -40,7 +46,7 @@ type Service struct {
 }
 
 func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger) *Service {
-	return &Service{
+	svc := &Service{
 		DB:     database,
 		Config: cfg,
 		Runner: &runner.LocalCommandRunner{
@@ -54,6 +60,10 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 		Logger:   logger,
 		cancels:  map[uint64]context.CancelFunc{},
 	}
+	// The report layer borrows the deploy-stage bookkeeping, so it is built
+	// after the service it borrows from exists.
+	svc.Reports = report.New(database, cfg, svc.Runner, hub, logger, svc)
+	return svc
 }
 
 func (s *Service) DeleteProject(ctx context.Context, projectID uint64) error {
