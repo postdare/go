@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/app/dashboard"
 	"github.com/hellodeveye/postdare-go/internal/app/project"
@@ -26,6 +27,10 @@ import (
 type Handler struct {
 	Config  *config.Config
 	Service *service.Service
+	// Attachments is the application layer for the attachment domain: the
+	// images an issue carries, the rules about what may be uploaded, and
+	// where the bytes are kept, with no HTTP in them.
+	Attachments *attachment.AttachmentService
 	// Board is the application layer for the board, issue and comment domain:
 	// the business rules and the queries, with no HTTP in them.
 	Board *board.BoardService
@@ -65,18 +70,19 @@ type Handler struct {
 // by hand and get the attachments wired the wrong way round.
 func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.Hub, appVersion string) *Handler {
 	return &Handler{
-		Config:     cfg,
-		Service:    svc,
-		Board:      board.New(database, hub, svc.Logger, svc),
-		User:       user.New(database),
-		Dashboard:  dashboard.New(database),
-		Settings:   settings.New(database, cfg),
-		Reports:    svc.Reports,
-		Webhooks:   appwebhook.New(database, svc.Logger, svc.Tasks),
-		Project:    project.New(database),
-		Tasks:      svc.Tasks,
-		Hub:        hub,
-		AppVersion: appVersion,
+		Config:      cfg,
+		Service:     svc,
+		Attachments: svc.Attachments,
+		Board:       board.New(database, hub, svc.Logger, svc.Attachments),
+		User:        user.New(database),
+		Dashboard:   dashboard.New(database),
+		Settings:    settings.New(database, cfg),
+		Reports:     svc.Reports,
+		Webhooks:    appwebhook.New(database, svc.Logger, svc.Tasks),
+		Project:     project.New(database),
+		Tasks:       svc.Tasks,
+		Hub:         hub,
+		AppVersion:  appVersion,
 	}
 }
 

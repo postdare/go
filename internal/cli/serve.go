@@ -19,6 +19,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/db"
 	"github.com/hellodeveye/postdare-go/internal/handler"
@@ -80,7 +81,7 @@ func Serve(version string) error {
 	// Images pasted into an issue that was never saved would otherwise pile up
 	// forever. This is a housekeeping pass, not a precondition for serving, so a
 	// failure is logged rather than kept from starting the server.
-	if swept, err := svc.SweepOrphanAttachments(context.Background(), service.OrphanAttachmentAge); err != nil {
+	if swept, err := svc.Attachments.SweepOrphanAttachments(context.Background(), attachment.OrphanAttachmentAge); err != nil {
 		logger.Warn("orphan attachment sweep failed", zap.Error(err))
 	} else if swept > 0 {
 		logger.Info("swept orphan attachments", zap.Int("count", swept))

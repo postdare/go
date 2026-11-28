@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -18,7 +18,7 @@ import (
 // the server does.
 type boardFixture struct {
 	*BoardService
-	Attachments *service.Service
+	Attachments *attachment.AttachmentService
 }
 
 // newTestService builds the application layer over a fresh database.
@@ -39,7 +39,7 @@ func newTestService(t *testing.T) *boardFixture {
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
 	logger := zap.NewNop()
-	attachments := service.New(database, cfg, hub, logger)
+	attachments := attachment.New(database, cfg, logger)
 	return &boardFixture{BoardService: New(database, hub, logger, attachments), Attachments: attachments}
 }
 

@@ -1,4 +1,4 @@
-package service
+package attachment
 
 import (
 	"bytes"
@@ -12,14 +12,9 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/model"
 )
 
-func newAttachmentService(t *testing.T) *Service {
+func newAttachmentService(t *testing.T) *AttachmentService {
 	t.Helper()
-	svc := newTestService(t)
-	if err := svc.DB.AutoMigrate(&model.Attachment{}); err != nil {
-		t.Fatal(err)
-	}
-	svc.Config.DataDir = t.TempDir()
-	return svc
+	return newTestService(t)
 }
 
 // A one-pixel PNG: enough bytes for the sniffer to recognise the format.
@@ -167,7 +162,7 @@ func TestOpenAttachmentConfinesPath(t *testing.T) {
 	}
 }
 
-func reloadAttachment(t *testing.T, svc *Service, id uint64) model.Attachment {
+func reloadAttachment(t *testing.T, svc *AttachmentService, id uint64) model.Attachment {
 	t.Helper()
 	var attachment model.Attachment
 	if err := svc.DB.First(&attachment, id).Error; err != nil {
@@ -176,7 +171,7 @@ func reloadAttachment(t *testing.T, svc *Service, id uint64) model.Attachment {
 	return attachment
 }
 
-func countAttachments(t *testing.T, svc *Service, id uint64) int64 {
+func countAttachments(t *testing.T, svc *AttachmentService, id uint64) int64 {
 	t.Helper()
 	var count int64
 	if err := svc.DB.Model(&model.Attachment{}).Where("id = ?", id).Count(&count).Error; err != nil {

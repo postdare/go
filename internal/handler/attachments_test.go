@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -32,7 +33,7 @@ func setupAttachmentTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := &Handler{Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
+	h := &Handler{Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Attachments: attachment.New(database, cfg, zap.NewNop()), Hub: hub}
 	router := gin.New()
 	router.POST("/attachments", h.UploadAttachment)
 	return database, router
@@ -79,7 +80,7 @@ func attachmentErrorCode(t *testing.T, res *httptest.ResponseRecorder) string {
 // for the size check -- not the body reader -- to be the one that refuses it.
 func oversizedAttachment(t *testing.T) []byte {
 	t.Helper()
-	content := make([]byte, service.MaxAttachmentBytes+1)
+	content := make([]byte, attachment.MaxAttachmentBytes+1)
 	copy(content, []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a})
 	return content
 }

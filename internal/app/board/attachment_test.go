@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 )
 
 // The attachment bookkeeping is the one part of this package it does not own:
@@ -158,7 +158,7 @@ func TestSweepOrphanAttachments(t *testing.T) {
 		}
 	}
 
-	swept, err := svc.Attachments.SweepOrphanAttachments(context.Background(), service.OrphanAttachmentAge)
+	swept, err := svc.Attachments.SweepOrphanAttachments(context.Background(), attachment.OrphanAttachmentAge)
 	if err != nil {
 		t.Fatal(err)
 	}

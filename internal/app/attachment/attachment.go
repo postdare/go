@@ -1,4 +1,4 @@
-package service
+package attachment
 
 import (
 	"context"
@@ -20,27 +20,6 @@ import (
 	"gorm.io/gorm"
 )
 
-var (
-	ErrAttachmentNotFound = errors.New("attachment not found")
-	ErrAttachmentType     = errors.New("attachment must be a PNG, JPEG, GIF or WebP image")
-	ErrAttachmentEmpty    = errors.New("attachment is empty")
-	// ErrAttachmentTooLarge is the one upload failure the caller can act on:
-	// the bytes are over the cap, so the user has to send a smaller image.
-	// Every other failure -- a read error, a directory that cannot be
-	// created, a write that fails, a database that refuses the row -- is the
-	// server's fault and must never be reported as the user's.
-	ErrAttachmentTooLarge = errors.New("attachment is larger than the allowed size")
-)
-
-// MaxAttachmentBytes caps one upload. Screenshots are the case this exists for,
-// and a screenshot that does not fit in 10MB is a screen recording.
-const MaxAttachmentBytes = 10 << 20
-
-// OrphanAttachmentAge is how long an upload may stay unbound before it is swept.
-// An image is uploaded while its issue is still being written, so a row with no
-// issue is normal for minutes; a day later it means the issue was never saved.
-const OrphanAttachmentAge = 24 * time.Hour
-
 // attachmentRefPattern finds the attachments a description refers to. It matches
 // the URL this server hands out, so an arbitrary link in the markdown -- to a
 // site, or to another kind of endpoint -- binds nothing.
@@ -53,7 +32,7 @@ var attachmentRefPattern = regexp.MustCompile(`/api/v1/attachments/(\d+)`)
 // uploader, and the stored type is what the download response will later
 // declare. A file whose bytes are not one of the allowed raster formats is
 // refused before anything touches the disk.
-func (s *Service) SaveAttachment(ctx context.Context, source io.Reader, filename string, uploaderID *uint64) (*model.Attachment, error) {
+func (s *AttachmentService) SaveAttachment(ctx context.Context, source io.Reader, filename string, uploaderID *uint64) (*model.Attachment, error) {
 	// One byte past the cap is read so an oversized upload is detected rather
 	// than silently truncated into a corrupt image.
 	data, err := io.ReadAll(io.LimitReader(source, MaxAttachmentBytes+1))
@@ -102,7 +81,7 @@ func (s *Service) SaveAttachment(ctx context.Context, source io.Reader, filename
 // OpenAttachment returns the stored file for download, with the path confined to
 // the attachment directory so a stored name that somehow carried a traversal
 // could not reach outside it.
-func (s *Service) OpenAttachment(ctx context.Context, id uint64) (*model.Attachment, []byte, error) {
+func (s *AttachmentService) OpenAttachment(ctx context.Context, id uint64) (*model.Attachment, []byte, error) {
 	var attachment model.Attachment
 	if err := s.DB.WithContext(ctx).First(&attachment, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -127,7 +106,7 @@ func (s *Service) OpenAttachment(ctx context.Context, id uint64) (*model.Attachm
 // Only unbound rows, or rows already bound to this issue, are claimed: quoting
 // another issue's image must not move that image's ownership, or deleting the
 // quoting issue would break the original.
-func (s *Service) BindAttachments(ctx context.Context, issueID uint64, description string) {
+func (s *AttachmentService) BindAttachments(ctx context.Context, issueID uint64, description string) {
 	ids := attachmentRefs(description)
 	if len(ids) == 0 {
 		return
@@ -142,7 +121,7 @@ func (s *Service) BindAttachments(ctx context.Context, issueID uint64, descripti
 // DeleteAttachmentsForIssue removes an issue's images, rows and files both. A
 // file that cannot be removed is logged rather than failing the delete: the
 // issue is gone either way, and a leftover file is a sweep's problem.
-func (s *Service) DeleteAttachmentsForIssue(ctx context.Context, issueID uint64) {
+func (s *AttachmentService) DeleteAttachmentsForIssue(ctx context.Context, issueID uint64) {
 	var attachments []model.Attachment
 	if err := s.DB.WithContext(ctx).Where("issue_id = ?", issueID).Find(&attachments).Error; err != nil {
 		s.Logger.Warn("load issue attachments failed", zap.Uint64("issue_id", issueID), zap.Error(err))
@@ -165,7 +144,7 @@ func (s *Service) DeleteAttachmentsForIssue(ctx context.Context, issueID uint64)
 // SweepOrphanAttachments deletes uploads that were never referenced by a saved
 // issue. Pasting an image and then abandoning the form is ordinary, so without
 // this the attachment directory only ever grows.
-func (s *Service) SweepOrphanAttachments(ctx context.Context, olderThan time.Duration) (int, error) {
+func (s *AttachmentService) SweepOrphanAttachments(ctx context.Context, olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan)
 	var attachments []model.Attachment
 	if err := s.DB.WithContext(ctx).Where("issue_id IS NULL AND created_at < ?", cutoff).Find(&attachments).Error; err != nil {
@@ -185,7 +164,7 @@ func (s *Service) SweepOrphanAttachments(ctx context.Context, olderThan time.Dur
 	return len(attachments), nil
 }
 
-func (s *Service) removeAttachmentFiles(attachments []model.Attachment) {
+func (s *AttachmentService) removeAttachmentFiles(attachments []model.Attachment) {
 	dir := s.Config.AttachmentDir()
 	for _, attachment := range attachments {
 		path, err := attachmentPath(dir, attachment.StoredName)

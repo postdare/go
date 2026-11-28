@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/app/task"
 	"github.com/hellodeveye/postdare-go/internal/config"
@@ -15,20 +16,22 @@ import (
 //
 // Every domain now lives in its own application layer: the deploy tasks in
 // internal/app/task, the reports in internal/app/report, the projects in
-// internal/app/project, the board in internal/app/board. What is left here is
-// the attachment bookkeeping -- the images an issue refers to -- and the
-// wiring that builds the layers that need one another.
+// internal/app/project, the board in internal/app/board, the attachments in
+// internal/app/attachment. What is left here is the wiring that builds the
+// layers that need one another.
 //
-// The attachment bookkeeping stays here rather than moving into the board
-// application layer because the board layer asks for it through a port. A
-// port that named the board layer would make the attachment rules depend on
-// the board's, and the attachments have nothing to do with boards.
+// The attachment bookkeeping is asked for through a port by the board layer,
+// so it does not live there: a port that named the board layer would make the
+// attachment rules depend on the board's, and the attachments have nothing to
+// do with boards.
 type Service struct {
 	DB     *gorm.DB
 	Config *config.Config
 	Runner runner.CommandRunner
 	Hub    *sse.Hub
 	Logger *zap.Logger
+	// Attachments is the application layer for the attachment domain.
+	Attachments *attachment.AttachmentService
 	// Reports is the application layer for the report domain.
 	Reports *report.ReportService
 	// Tasks is the application layer for the deploy task domain.
@@ -56,6 +59,7 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 		Hub:    hub,
 		Logger: logger,
 	}
+	svc.Attachments = attachment.New(database, cfg, logger)
 	// The task layer and the report layer borrow from one another: the report
 	// layer records its capture on a deploy stage, and the deploy pipeline
 	// captures reports. They are built in that order -- the task layer
