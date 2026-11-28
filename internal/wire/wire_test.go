@@ -8,12 +8,24 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
+	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
+
+// The implementation side of the board layer's Attachments port is the
+// attachment application layer.
+//
+// This is a compile-time assertion: if the port's shape and the
+// implementation's shape ever drift apart, the build stops here rather than
+// at some call site that happens to pass the wrong thing. The runtime
+// assertion below checks the other half -- that the board layer is handed
+// the very layer the server built, and not one of its own.
+var _ board.Attachments = (*attachment.AttachmentService)(nil)
 
 // newTestServer builds the assembled server over a fresh database.
 func newTestServer(t *testing.T) *Server {
