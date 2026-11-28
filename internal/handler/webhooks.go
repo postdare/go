@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	appproject "github.com/hellodeveye/postdare-go/internal/app/project"
 	appwebhook "github.com/hellodeveye/postdare-go/internal/app/webhook"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -91,5 +92,5 @@ func (h *Handler) handleWebhook(c *gin.Context, provider string, parser webhook.
 		util.Accepted(c, gin.H{"handled": false, "ignored_reason": decision.IgnoredReason})
 		return
 	}
-	util.Accepted(c, gin.H{"handled": true, "task": maskTask(*decision.Task)})
+	util.Accepted(c, gin.H{"handled": true, "task": appproject.MaskTask(*decision.Task)})
 }

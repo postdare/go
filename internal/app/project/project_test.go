@@ -184,6 +184,61 @@ func TestMaskProjectHidesTheSecrets(t *testing.T) {
 	}
 }
 
+// TestMaskTaskHidesTheProjectSecret checks that a deploy task does not hand
+// out the secret of the project it belongs to, and that a task carrying no
+// project is left alone.
+func TestMaskTaskHidesTheProjectSecret(t *testing.T) {
+	project := model.Project{WebhookSecret: "supersecretvalue"}
+	task := model.DeployTask{ProjectID: 1, Project: &project}
+
+	masked := MaskTask(task)
+	if masked.Project == nil {
+		t.Fatal("expected the task to keep its project")
+	}
+	if masked.Project.WebhookSecret == project.WebhookSecret {
+		t.Fatalf("expected the project's webhook secret to be masked, got %q", masked.Project.WebhookSecret)
+	}
+	// The task itself carries no secret, so it must survive the masking
+	// untouched.
+	if masked.ID != task.ID || masked.ProjectID != task.ProjectID {
+		t.Fatalf("expected the task's own fields to survive, got %+v", masked)
+	}
+
+	// A task with no project has nothing to mask, and it must not gain one.
+	bare := MaskTask(model.DeployTask{ID: 7})
+	if bare.Project != nil {
+		t.Fatalf("expected a task without a project to stay without one, got %+v", bare.Project)
+	}
+	if bare.ID != 7 {
+		t.Fatalf("expected the task to survive the masking, got %+v", bare)
+	}
+}
+
+// TestMaskTasksHidesEveryProjectSecret checks that a list of deploy tasks has
+// every project's secret masked, not only the first one's.
+func TestMaskTasksHidesEveryProjectSecret(t *testing.T) {
+	tasks := []model.DeployTask{
+		{ID: 1, Project: &model.Project{WebhookSecret: "firstsecretvalue"}},
+		{ID: 2, Project: &model.Project{WebhookSecret: "secondsecretvalue"}},
+		{ID: 3},
+	}
+	masked := MaskTasks(tasks)
+	if len(masked) != len(tasks) {
+		t.Fatalf("expected %d tasks, got %d", len(tasks), len(masked))
+	}
+	for i, task := range masked {
+		if task.Project == nil {
+			if i == 2 {
+				continue
+			}
+			t.Fatalf("expected task %d to keep its project", i)
+		}
+		if task.Project.WebhookSecret == tasks[i].Project.WebhookSecret {
+			t.Fatalf("expected task %d's project secret to be masked, got %q", i, task.Project.WebhookSecret)
+		}
+	}
+}
+
 // TestMaskedOutboundWebhookURLIsPreserved checks that a patch that sends the
 // masked URL back does not destroy the real one.
 func TestMaskedOutboundWebhookURLIsPreserved(t *testing.T) {
