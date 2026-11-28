@@ -3,7 +3,7 @@ WEB_DIST := internal/webui/dist
 LDFLAGS := -X main.version=$(VERSION)
 PREFIX ?= /opt/postdare-go
 
-.PHONY: web build release test test-race arch-guardrails error-codes check install-scripts
+.PHONY: web build release test test-race arch-guardrails error-codes web-test check install-scripts
 
 web:
 	cd web && npm ci && npm run build
@@ -68,6 +68,35 @@ error-codes:
 		echo "python3 is not available; skipping the error code table check"; \
 	fi
 
+# The front-end tests: the rules the front end keeps in one place.
+#
+# The front end had no tests at all -- its only gate was `tsc -b` and the
+# build, which catch type errors and nothing else. These lock the three
+# places where a front-end rule is decided in one spot: the time formatting
+# and the commit shortening, the status-to-tone mapping, and the API
+# client's error branches.
+#
+# The tests need web/node_modules. A missing one is not a reason to skip:
+# a gate that quietly stops checking is the same as no gate, and the point
+# of adding these was to close a hole that had been open silently. So the
+# target fails and says what to run. The one way past it is to skip on
+# purpose and say so out loud, with SKIP_WEB_TESTS=1 -- which prints a
+# warning naming what was not checked.
+web-test:
+	@if [ ! -d web/node_modules ]; then \
+		if [ "$(SKIP_WEB_TESTS)" = "1" ]; then \
+			echo "WARNING: web/node_modules is missing and SKIP_WEB_TESTS=1 was set."; \
+			echo "         The front-end tests were NOT run. The front-end rules are unchecked."; \
+		else \
+			echo "web/node_modules is missing, so the front-end tests cannot run."; \
+			echo "Install the front-end dependencies first:  cd web && npm ci"; \
+			echo "Or run the check with SKIP_WEB_TESTS=1 to skip them on purpose."; \
+			exit 1; \
+		fi; \
+	else \
+		cd web && npm run test; \
+	fi
+
 # The whole verification gate, in one command.
 #
 # Every guardrail the repository has, in the order that fails fastest:
@@ -77,12 +106,13 @@ error-codes:
 #   test-race       go test -race ./...      (every package)
 #   arch-guardrails the architecture constraints, proved
 #   error-codes     the generated error code table
+#   web-test        the front-end tests
 #
 # There is no CI yet -- the operator has not decided on it -- so this target
 # is what the guardrails run under. Until CI exists, "make check" is the
 # thing that has to be run before a change is called done: a change that has
 # not been through this target has not been verified. See AGENTS.md.
-check: vet test test-race arch-guardrails error-codes
+check: vet test test-race arch-guardrails error-codes web-test
 	@echo ""
 	@echo "ALL GUARDRAILS PASSED"
 	@echo "  vet             go vet ./..."
@@ -90,6 +120,7 @@ check: vet test test-race arch-guardrails error-codes
 	@echo "  test-race       go test -race -count=1 ./..."
 	@echo "  arch-guardrails scripts/prove-arch-guardrails.sh"
 	@echo "  error-codes     scripts/gen-error-codes.py --check"
+	@echo "  web-test        npm run test (web/)"
 
 # Capture scripts ship with the binary that reads their output, so a release can
 # install both and the pair never drifts. Machine-specific settings stay out of
