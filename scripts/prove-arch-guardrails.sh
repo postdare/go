@@ -86,6 +86,32 @@ TOUCHED=(
   "internal/app/task/stage.go"
   "main.go"
   "internal/archtest/layering_test.go"
+  "internal/archtest/errorcode_test.go"
+  "internal/app/report/service.go"
+  "internal/wire/wire.go"
+  "internal/cli/serve.go"
+  "internal/mcp/local.go"
+  "internal/apierr/apierr.go"
+)
+
+# The directories a violation may touch. A case may rewrite a whole
+# directory -- the case that renames the HTTP layer rewrites every file
+# that mentions it -- and a restore that only put back the files named
+# above would leave the rest of the directory rewritten.
+#
+# So the directories are snapshotted as well, and a directory is restored
+# as a whole: the copy is put back over the tree, and the files the case
+# ADDED are removed.
+TOUCHED_DIRS=(
+  "internal/handler"
+  "internal/app/user"
+  "internal/archtest"
+  "internal/cli"
+  "internal/mcp"
+  "internal/apierr"
+  "internal/wire"
+  "internal/app/report"
+  "internal/app/task"
 )
 
 # The restore is a copy back from a snapshot, not a `git checkout`.
@@ -102,21 +128,72 @@ TOUCHED=(
 # in a change's life.
 SNAPSHOT_DIR="$(mktemp -d)"
 snapshot() {
-  local index=0
+  local file
   for file in "${TOUCHED[@]}"; do
-    index=$((index + 1))
     if [ -f "$file" ]; then
       mkdir -p "$SNAPSHOT_DIR/$(dirname "$file")"
       cp "$file" "$SNAPSHOT_DIR/$file"
+    fi
+  done
+  local dir
+  for dir in "${TOUCHED_DIRS[@]}"; do
+    if [ -d "$dir" ]; then
+      mkdir -p "$SNAPSHOT_DIR/$(dirname "$dir")"
+      # The contents are copied, not the directory itself. "cp -r src dst"
+      # copies INTO dst when dst already exists -- and dst does exist
+      # here, because the file loop above may have created it -- so the
+      # copy would nest the directory inside itself.
+      mkdir -p "$SNAPSHOT_DIR/$dir"
+      cp -r "$dir/." "$SNAPSHOT_DIR/$dir/"
     fi
   done
 }
 
 restore() {
   local file
+
+  # A case may have MOVED a directory: the case that renames the rule's
+  # subject moves internal/handler to internal/transport and leaves a stub
+  # behind. The snapshot restores the FILES, but the directories have to be
+  # put back first, or the copy writes into a tree that is not the one it
+  # started from.
+  #
+  # The rename case leaves BOTH: the moved copy under its new name, and a
+  # stub under the old one. Both have to go before the files are restored,
+  # or the stub makes the rule's subject look like it still exists.
+  if [ -d internal/transport ]; then
+    rm -rf internal/transport
+  fi
+
+  # Only the paths a case is known to ADD are removed. A blanket "git clean"
+  # would delete the checks themselves when they are new and untracked, and
+  # the next case would fail to build for no reason of its own.
+  rm -rf internal/shared internal/handler/transport internal/legacyuser internal/legacy 2>/dev/null || true
+  rm -f internal/handler/README.md 2>/dev/null || true
+
   for file in "${TOUCHED[@]}"; do
     if [ -f "$SNAPSHOT_DIR/$file" ]; then
+      mkdir -p "$(dirname "$file")"
       cp "$SNAPSHOT_DIR/$file" "$file"
+    fi
+  done
+
+  # The directories are restored as a whole. A case that rewrites every
+  # file of a directory -- the rename case does -- would otherwise leave
+  # the files it did not name rewritten, and the next case would be run
+  # against a tree that is not the one the script started from.
+  #
+  # The directory is removed and copied back, so the files the case added
+  # go with it. The checks are snapshotted too, so they survive.
+  local dir
+  for dir in "${TOUCHED_DIRS[@]}"; do
+    if [ -d "$SNAPSHOT_DIR/$dir" ]; then
+      rm -rf "$dir"
+      mkdir -p "$dir"
+      # The contents are copied, not the directory itself: "cp -r src dst"
+      # would create dst/src when dst exists, and the tree would end up
+      # holding a copy of itself.
+      cp -r "$SNAPSHOT_DIR/$dir/." "$dir/"
     fi
   done
 }
@@ -448,6 +525,179 @@ else:
 open(path, "w").write(source)
 PYEOF
 
+cat > "$VIO_DIR/8a_a_helper_struct_vouches_for_the_handlers_field.py" <<'PYEOF'
+# The Handler holds the composition root, and an unrelated struct in the
+# same package has a field with the SAME NAME holding an application layer.
+#
+# The guardrail keyed the application-layer fields by their NAME, taken from
+# every struct in the package, so the helper's field name vouched for the
+# Handler's field.
+path = "internal/handler/router.go"
+original = open(path).read()
+source = original
+source = source.replace(
+    "type Handler struct {\n\tConfig *config.Config",
+    "type Handler struct {\n\tRoot   *wire.Server\n\tConfig *config.Config",
+)
+source = source.replace(
+    "func New(srv *wire.Server, appVersion string) *Handler {",
+    "// helper is an unrelated struct whose field NAME collides with the\n"
+    "// Handler's.\n"
+    "type helper struct {\n\tRoot *board.BoardService\n}\n\n"
+    "func New(srv *wire.Server, appVersion string) *Handler {",
+)
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
+    open(path, "w").write(source)
+PYEOF
+
+cat > "$VIO_DIR/8b_the_handler_queries_with_a_method_the_list_does_not_name.py" <<'PYEOF'
+# The handler reaches the database through an application layer's exported
+# database handle, using a query-builder method the guardrail's list of
+# names does not contain.
+#
+# The guardrail decided what a call was by the METHOD NAME first, so a name
+# the list did not hold meant the receiver was never looked at.
+path = "internal/handler/dashboard.go"
+original = open(path).read()
+source = original
+source = source.replace(
+    "func (h *Handler) DashboardSummary(c *gin.Context) {",
+    "func (h *Handler) DashboardSummary(c *gin.Context) {\n"
+    "\tvar p model.Project\n"
+    "\t_ = h.Board.DB.FirstOrCreate(&p, \"name = ?\", \"x\").Error",
+)
+if '"internal/model"' not in source:
+    source = source.replace(
+        '\t"github.com/hellodeveye/postdare-go/internal/util"',
+        '\t"github.com/hellodeveye/postdare-go/internal/model"\n'
+        '\t"github.com/hellodeveye/postdare-go/internal/util"',
+    )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
+    open(path, "w").write(source)
+PYEOF
+
+cat > "$VIO_DIR/8c_an_app_layer_imports_a_subpackage_of_the_transport.py" <<'PYEOF'
+# An application layer imports a SUBPACKAGE of the HTTP layer.
+#
+# The guardrail compared the imported package with its list by equality, so
+# internal/handler/transport was not internal/handler and the rule did not
+# apply to it.
+import os
+
+os.makedirs("internal/handler/transport", exist_ok=True)
+open("internal/handler/transport/transport.go", "w").write(
+    "package transport\n\n"
+    "// Version is a piece of the HTTP layer, in a subpackage.\n"
+    "const Version = \"1\"\n"
+)
+
+path = "internal/app/user/service.go"
+original = open(path).read()
+source = original
+source = source.replace(
+    "import (",
+    'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/handler/transport"',
+    1,
+)
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
+    open(path, "w").write(source)
+PYEOF
+
+cat > "$VIO_DIR/8d_an_app_layer_reaches_another_through_a_middleman.py" <<'PYEOF'
+# One application layer depends on another through a package outside
+# internal/app.
+#
+# The guardrail read the DIRECT imports only, so the dependency -- and the
+# cycle it can create -- was invisible.
+import os
+
+os.makedirs("internal/shared", exist_ok=True)
+open("internal/shared/shared.go", "w").write(
+    "package shared\n\n"
+    'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/app/board"\n)\n'
+)
+
+path = "internal/app/user/service.go"
+original = open(path).read()
+source = original
+source = source.replace(
+    "import (",
+    'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/shared"',
+    1,
+)
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
+    open(path, "w").write(source)
+PYEOF
+
+cat > "$VIO_DIR/8e_the_rule_survives_the_subject_being_renamed.py" <<'PYEOF'
+# The HTTP layer is renamed, and the old directory is left behind holding
+# nothing but a README.
+#
+# The guardrail's "does the rule's subject still exist" check looked for a
+# DIRECTORY. A directory with no Go file in it holds no package, so the
+# rule had stopped applying -- and it went on passing.
+import os
+
+os.rename("internal/handler", "internal/transport")
+for root, dirs, files in os.walk("."):
+    if ".git" in root or root.startswith("./web"):
+        continue
+    for name in files:
+        if not name.endswith(".go"):
+            continue
+        path = os.path.join(root, name)
+        source = open(path).read()
+        source = source.replace(
+            "github.com/hellodeveye/postdare-go/internal/handler",
+            "github.com/hellodeveye/postdare-go/internal/transport",
+        )
+        source = source.replace("package handler", "package transport")
+        source = source.replace("handler.", "transport.")
+        open(path, "w").write(source)
+
+os.makedirs("internal/handler", exist_ok=True)
+open("internal/handler/README.md", "w").write("the HTTP layer moved to internal/transport\n")
+print("APPLIED")
+PYEOF
+
+cat > "$VIO_DIR/8f_an_error_code_through_an_aliased_util.py" <<'PYEOF'
+# An error code written as a literal, through a util package imported under
+# another name.
+#
+# The guardrail looked for a receiver NAMED "util", so a file that called
+# the package "u" was invisible to it.
+path = "internal/handler/dashboard.go"
+original = open(path).read()
+source = original
+source = source.replace(
+    '\t"github.com/hellodeveye/postdare-go/internal/util"',
+    '\tu "github.com/hellodeveye/postdare-go/internal/util"',
+)
+source = source.replace("util.", "u.")
+source = source.replace(
+    "func (h *Handler) DashboardSummary(c *gin.Context) {",
+    "func (h *Handler) DashboardSummary(c *gin.Context) {\n"
+    '\tu.Error(c, 400, "INVALID_PAYLOAD", "leaked through an alias", nil)',
+)
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
+    open(path, "w").write(source)
+PYEOF
+
 # ---------------------------------------------------------------------------
 # The cases.
 # ---------------------------------------------------------------------------
@@ -503,6 +753,31 @@ run_case 6_an_error_code_passed_through_a_variable \
 run_case 7_a_rule_whose_subject_is_gone \
   TestAppLayersDoNotImportTheTransportOrTheWiring \
   "$VIO_DIR/7_a_rule_whose_subject_is_gone.py"
+
+run_case 8a_a_helper_struct_vouches_for_the_handlers_field \
+  TestHandlerHoldsOnlyLayersAndSharedPieces \
+  "$VIO_DIR/8a_a_helper_struct_vouches_for_the_handlers_field.py"
+
+run_case 8b_the_handler_queries_with_a_method_the_list_does_not_name \
+  TestHandlerDoesNotReachTheDatabase \
+  "$VIO_DIR/8b_the_handler_queries_with_a_method_the_list_does_not_name.py"
+
+run_case 8c_an_app_layer_imports_a_subpackage_of_the_transport \
+  TestAppLayersDoNotImportTheTransportOrTheWiring \
+  "$VIO_DIR/8c_an_app_layer_imports_a_subpackage_of_the_transport.py"
+
+run_case 8d_an_app_layer_reaches_another_through_a_middleman \
+  TestAppLayersDoNotImportEachOther \
+  "$VIO_DIR/8d_an_app_layer_reaches_another_through_a_middleman.py"
+
+run_case 8e_the_rule_survives_the_subject_being_renamed \
+  TestAppLayersDoNotImportTheTransportOrTheWiring \
+  "$VIO_DIR/8e_the_rule_survives_the_subject_being_renamed.py"
+
+run_case 8f_an_error_code_through_an_aliased_util \
+  TestErrorCodesAreNamedNotWritten \
+  "$VIO_DIR/8f_an_error_code_through_an_aliased_util.py"
+
 
 rm -rf "$VIO_DIR"
 restore

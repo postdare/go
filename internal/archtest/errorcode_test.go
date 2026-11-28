@@ -75,12 +75,7 @@ func TestErrorCodesAreNamedNotWritten(t *testing.T) {
 			if !ok {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok || receiver.Name != "util" || selector.Sel.Name != "Error" {
+			if !isUtilErrorCall(&file, call) {
 				return true
 			}
 			// util.Error(c, status, code, message, details)
@@ -177,12 +172,7 @@ func TestEveryErrorCodeIsAnApierrConstant(t *testing.T) {
 			if !ok {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok || receiver.Name != "util" || selector.Sel.Name != "Error" {
+			if !isUtilErrorCall(&file, call) {
 				return true
 			}
 			if len(call.Args) < 3 {
@@ -218,4 +208,60 @@ func TestEveryErrorCodeIsAnApierrConstant(t *testing.T) {
 			"Add them to internal/apierr/apierr.go.",
 			strings.Join(missing, "\n  "))
 	}
+}
+
+// isUtilErrorCall reports whether a call is a call to util.Error.
+//
+// The package is found by its PATH, not by the name the file happens to
+// import it under: "util", "u" and "." are the same package, and a rule
+// that only recognised the first of them was a rule about a spelling. A
+// file that imports the package under another name and writes a code as
+// a literal was invisible to the check.
+//
+// A dot import is not a selector at all -- the call is written "Error(c,
+// ...)" -- so both shapes are looked at.
+func isUtilErrorCall(file *SourceFile, call *ast.CallExpr) bool {
+	// The file must import internal/util at all, under whatever name.
+	localName := ""
+	dotImported := false
+	for _, spec := range file.File.Imports {
+		value, err := strconv.Unquote(spec.Path.Value)
+		if err != nil || value != modulePath+"/internal/util" {
+			continue
+		}
+		if spec.Name == nil {
+			segments := strings.Split(value, "/")
+			localName = segments[len(segments)-1]
+			continue
+		}
+		switch spec.Name.Name {
+		case ".":
+			dotImported = true
+		case "_":
+			// A blank import cannot be used.
+		default:
+			localName = spec.Name.Name
+		}
+	}
+	if localName == "" && !dotImported {
+		return false
+	}
+
+	switch function := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		// util.Error(c, ...) -- the receiver is the package.
+		if function.Sel.Name != "Error" {
+			return false
+		}
+		receiver, ok := function.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		return localName != "" && receiver.Name == localName
+	case *ast.Ident:
+		// Error(c, ...) -- a dot import put the name in the file's
+		// scope.
+		return dotImported && function.Name == "Error"
+	}
+	return false
 }

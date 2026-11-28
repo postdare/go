@@ -3,6 +3,7 @@ package archtest
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"sort"
@@ -90,7 +91,7 @@ func TestAppLayersDoNotImportTheTransportOrTheWiring(t *testing.T) {
 	for _, file := range ParseDir(t, appDir) {
 		for _, imported := range ImportedModulePackages(&file) {
 			pkg := PackageOf(imported.Path)
-			reason, forbidden := forbiddenAppImports[pkg]
+			reason, forbidden := forbiddenImportReason(pkg)
 			if !forbidden {
 				continue
 			}
@@ -109,13 +110,207 @@ func TestAppLayersDoNotImportTheTransportOrTheWiring(t *testing.T) {
 	}
 }
 
+// forbiddenImportReason reports whether a package is one an application
+// layer may not import, and why.
+//
+// The match is by PREFIX, not by equality: a package and its
+// sub-packages are one thing as far as this rule is concerned. The
+// transport is internal/handler, and internal/handler/transport is part
+// of the transport -- a rule that forbade only the exact path would let
+// the transport be split in two and the rule would quietly stop applying
+// to half of it.
+func forbiddenImportReason(pkg string) (string, bool) {
+	for forbidden, reason := range forbiddenAppImports {
+		if pkg == forbidden || strings.HasPrefix(pkg, forbidden+"/") {
+			return reason, true
+		}
+	}
+	return "", false
+}
+
 // packageExists reports whether a package directory exists under internal/.
 //
 // The name is the package's directory relative to internal/: "wire" is
 // internal/wire, "handler" is internal/handler.
 func packageExists(pkg string) bool {
-	info, err := os.Stat(filepath.Join(internalDir, pkg))
-	return err == nil && info.IsDir()
+	dir := filepath.Join(internalDir, pkg)
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	// A directory is not enough: the rule names a PACKAGE, and a
+	// directory that holds no Go file holds no package. A directory
+	// left behind by a move -- the old name with a README in it --
+	// would otherwise say the rule's subject still exists while the
+	// rule guarded nothing.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || IsTestFile(name) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// appDomainOf returns the DOMAIN an application-layer package belongs to.
+//
+// A domain is the first segment under internal/app/: app/board is a
+// domain, and app/board/queries is part of it. The rule that applies to a
+// subpackage is the rule that applies to its domain, so the checks compare
+// domains and not directories.
+func appDomainOf(pkg string) string {
+	// The package paths are relative to internal/, so a domain is
+	// "app/board" -- the first two segments -- and not "app".
+	if strings.HasPrefix(pkg, "app/") {
+		if rest, found := strings.CutPrefix(pkg, "app/"); found {
+			if domain, _, hasMore := strings.Cut(rest, "/"); hasMore {
+				return "app/" + domain
+			}
+			return "app/" + rest
+		}
+	}
+	return pkg
+}
+
+// appImportEdge is one application-layer dependency edge.
+type appImportEdge struct {
+	// From is the application layer that depends.
+	From string
+	// To is the application layer it depends on.
+	To string
+	// Via is the package the dependency runs through.
+	Via string
+	// Position is where the import is written.
+	Position string
+}
+
+// transitiveAppLayerImports returns every application-layer dependency,
+// however many packages it runs through.
+//
+// The walk starts at each application layer and follows its imports
+// through the whole module. A dependency on another application layer
+// that is not direct is reported with the package it runs through, so the
+// message says where the hidden dependency is.
+func transitiveAppLayerImports(t testingT) []appImportEdge {
+	// The import graph of the module: package -> the packages it
+	// imports, with the position of each import.
+	graph := map[string][]ModuleImport{}
+	for _, dir := range modulePackageDirs(t) {
+		for _, file := range ParseDir(t, dir) {
+			owner := PackageOfImportPath(dir)
+			for _, imported := range ImportedModulePackages(&file) {
+				pkg := PackageOf(imported.Path)
+				if pkg == "" {
+					continue
+				}
+				graph[owner] = append(graph[owner], ModuleImport{Path: pkg, Position: imported.Position})
+			}
+		}
+	}
+
+	var edges []appImportEdge
+	for _, origin := range modulePackageDirs(t) {
+		from := PackageOfImportPath(origin)
+		if !IsAppPackage(from) {
+			continue
+		}
+		from = appDomainOf(from)
+		// A breadth-first walk from the origin, remembering the
+		// package each one was reached through.
+		type step struct {
+			pkg string
+			via string
+		}
+		seen := map[string]bool{from: true}
+		queue := []step{{pkg: from, via: from}}
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			for _, imported := range graph[current.pkg] {
+				if seen[imported.Path] {
+					continue
+				}
+				seen[imported.Path] = true
+				// A subpackage of a domain is part of that
+				// domain, so it is normalized to it: a domain
+				// that reaches its own subpackage is reaching
+				// itself, which is not a violation.
+				target := imported.Path
+				if IsAppPackage(target) {
+					target = appDomainOf(target)
+				}
+				if IsAppPackage(target) && target != from {
+					edges = append(edges, appImportEdge{
+						From:     from,
+						To:       target,
+						Via:      current.via,
+						Position: imported.Position,
+					})
+				}
+				queue = append(queue, step{pkg: imported.Path, via: current.via})
+			}
+		}
+	}
+	return edges
+}
+
+// modulePackageDirs returns the directories of every package of the module
+// that is not a test-only one.
+func modulePackageDirs(t testingT) []string {
+	t.Helper()
+	var dirs []string
+	err := filepath.Walk(internalDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return nil
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			if strings.HasSuffix(name, ".go") && !IsTestFile(name) {
+				dirs = append(dirs, path)
+				return nil
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("read %s: %v", internalDir, err)
+	}
+	sort.Strings(dirs)
+	return dirs
+}
+
+// PackageOfImportPath returns the internal/ package directory a directory
+// belongs to.
+//
+// The paths the checks read are relative to this package -- "../../internal
+// /app/board" -- so the marker is found in the path as it is written, and
+// not in its absolute form.
+func PackageOfImportPath(dir string) string {
+	directory := filepath.ToSlash(filepath.Clean(dir))
+	const marker = "internal/"
+	index := strings.Index(directory, marker)
+	if index < 0 {
+		return ""
+	}
+	return directory[index+len(marker):]
 }
 
 // appLayerPair is one recorded exception to the "no application layer
@@ -194,23 +389,29 @@ func appLayerPairAllowed(from, to string) (appLayerPair, bool) {
 func TestAppLayersDoNotImportEachOther(t *testing.T) {
 	var offenders []string
 
-	for _, file := range ParseDir(t, appDir) {
-		owner := AppPackageOf(&file)
-		if owner == "" {
+	// The rule is about the DEPENDENCY GRAPH, so the graph is what is
+	// read: not the imports a domain declares, but the ones it reaches
+	// through any number of intermediate packages.
+	//
+	// A direct import is the easy case. A domain that reaches another
+	// domain through a package outside internal/app -- a "shared"
+	// package that imports the other domain -- has the same
+	// dependency, the same compile-time coupling and the same effect on
+	// whether the graph is acyclic. Reading only the direct imports
+	// would let that shape through while the rule claimed to keep the
+	// graph acyclic.
+	for _, edge := range transitiveAppLayerImports(t) {
+		owner := edge.From
+		pkg := edge.To
+		if pkg == owner {
 			continue
 		}
-		for _, imported := range ImportedModulePackages(&file) {
-			pkg := PackageOf(imported.Path)
-			if pkg == owner || !IsAppPackage(pkg) {
-				continue
-			}
-			// A recorded exception overrides the general rule, so a pair
-			// that is allowed for a stated reason is not reported.
-			if _, allowed := appLayerPairAllowed(owner, pkg); allowed {
-				continue
-			}
-			offenders = append(offenders, imported.Position+": "+owner+" imports "+pkg)
+		// A recorded exception overrides the general rule, so a pair
+		// that is allowed for a stated reason is not reported.
+		if _, allowed := appLayerPairAllowed(owner, pkg); allowed {
+			continue
 		}
+		offenders = append(offenders, edge.Position+": "+owner+" reaches "+pkg+" through "+edge.Via)
 	}
 
 	if len(offenders) > 0 {
@@ -343,7 +544,7 @@ func TestHandlerHoldsOnlyLayersAndSharedPieces(t *testing.T) {
 
 	for _, file := range ParseDir(t, handlerDir) {
 		for _, field := range handlerStructFields(&file) {
-			if layerFields[field.Name] {
+			if layerFields["Handler."+field.Name] {
 				continue
 			}
 			if reason, shared := sharedInfrastructure[field.Name]; shared {
@@ -480,11 +681,13 @@ func handlerLayerFields(t testingT) map[string]bool {
 	qualifiers := readApplicationLayerQualifiers(t)
 
 	for _, file := range ParseDir(t, handlerDir) {
-		for _, field := range structFields(file) {
-			if !isApplicationLayerType(field.Type, qualifiers) {
-				continue
+		for _, owner := range namedStructFields(file) {
+			for _, field := range owner.Fields {
+				if !isApplicationLayerType(field.Type, qualifiers) {
+					continue
+				}
+				fields[owner.Name+"."+field.Name] = true
 			}
-			fields[field.Name] = true
 		}
 	}
 	return fields
@@ -638,11 +841,11 @@ var nonDatabaseMethodNames = map[string]bool{
 // and both are called on a receiver whose type is written the same way in
 // the source.
 var knownNonDatabaseTypes = map[string]bool{
-	"gin.Context":    true,
-	"gin.Engine":     true,
+	"gin.Context":     true,
+	"gin.Engine":      true,
 	"gin.RouterGroup": true,
-	"bufio.Scanner":  true,
-	"bufio.Reader":   true,
+	"bufio.Scanner":   true,
+	"bufio.Reader":    true,
 }
 
 // TestHandlerDoesNotReachTheDatabase asserts that no handler reaches the
@@ -666,35 +869,53 @@ var knownNonDatabaseTypes = map[string]bool{
 func TestHandlerDoesNotReachTheDatabase(t *testing.T) {
 	var offenders []string
 
-	for _, file := range ParseDir(t, handlerDir) {
+	typed, err := TypeCheckPackage(handlerDir)
+	if err != nil {
+		// The type information cannot be built. The source-shape
+		// reading is still run, so the check degrades rather than
+		// stops.
+		for _, file := range ParseDir(t, handlerDir) {
+			offenders = append(offenders, databaseReachByShape(file)...)
+		}
+		if len(offenders) > 0 {
+			sort.Strings(offenders)
+			t.Fatalf("internal/handler reaches the database:\n  %s\n"+
+				"Move the query into the application layer that owns the domain, and call it from the handler.",
+				strings.Join(offenders, "\n  "))
+		}
+		return
+	}
+
+	for _, parsed := range typed.Files {
+		file := SourceFile{Path: filepath.Join(handlerDir, filepath.Base(typed.Fset.Position(parsed.Pos()).Filename)), File: parsed, Fset: typed.Fset}
 		for _, decl := range file.File.Decls {
-			switch typed := decl.(type) {
+			switch declaration := decl.(type) {
 			case *ast.GenDecl:
-				if typed.Tok != token.VAR {
+				if declaration.Tok != token.VAR {
 					continue
 				}
-				for _, spec := range typed.Specs {
+				for _, spec := range declaration.Specs {
 					value, ok := spec.(*ast.ValueSpec)
 					if !ok || value.Type == nil {
 						continue
 					}
-					if !IsGormDBType(value.Type) {
+					if !IsGormDBType(value.Type) && !IsTypeFromPackage(typed.Checker.TypeOfExpr(value.Type), GormPackagePath) {
 						continue
 					}
 					offenders = append(offenders, file.Position(value.Type)+": a *gorm.DB is declared here")
 				}
 			case *ast.FuncDecl:
-				offenders = append(offenders, gormDBParams(file, typed)...)
+				offenders = append(offenders, gormDBParams(file, declaration)...)
 			}
 		}
 		// A struct field is where the handle used to live.
 		for _, field := range structFields(file) {
-			if IsGormDBType(field.Type) {
+			if IsGormDBType(field.Type) || IsTypeFromPackage(typed.Checker.TypeOfExpr(field.Type), GormPackagePath) {
 				offenders = append(offenders, file.Position(field.Type)+": "+field.Name+" holds a *gorm.DB")
 			}
 		}
 		// A query-builder call on something that is not an HTTP type.
-		offenders = append(offenders, queryBuilderCalls(file)...)
+		offenders = append(offenders, queryBuilderCalls(file, typed.Checker)...)
 	}
 
 	if len(offenders) > 0 {
@@ -786,6 +1007,49 @@ func isHandlerConstructor(decl *ast.FuncDecl) bool {
 	return false
 }
 
+// namedStructFieldOwner is one named struct type and the fields it declares.
+type namedStructFieldOwner struct {
+	// Name is the struct type's name.
+	Name string
+	// Fields are the fields it declares.
+	Fields []structField
+}
+
+// namedStructFields returns every named struct type in a file, with its
+// fields.
+//
+// The owner matters: a field name on its own says nothing about WHICH
+// struct holds it, and a check that keys on the name alone lets an
+// unrelated struct in the same package vouch for the Handler's field.
+func namedStructFields(file SourceFile) []namedStructFieldOwner {
+	var owners []namedStructFieldOwner
+	ast.Inspect(file.File, func(node ast.Node) bool {
+		decl, ok := node.(*ast.GenDecl)
+		if !ok || decl.Tok != token.TYPE {
+			return true
+		}
+		for _, spec := range decl.Specs {
+			typeSpec, ok := spec.(*ast.TypeSpec)
+			if !ok {
+				continue
+			}
+			structType, ok := typeSpec.Type.(*ast.StructType)
+			if !ok {
+				continue
+			}
+			owner := namedStructFieldOwner{Name: typeSpec.Name.Name}
+			for _, field := range structType.Fields.List {
+				for _, name := range field.Names {
+					owner.Fields = append(owner.Fields, structField{Name: name.Name, Type: field.Type})
+				}
+			}
+			owners = append(owners, owner)
+		}
+		return true
+	})
+	return owners
+}
+
 // structField is one field of a struct type, with the position of its type.
 type structField struct {
 	// Name is the field's name.
@@ -849,7 +1113,7 @@ func structFields(file SourceFile) []structField {
 // The method names that the HTTP layer shares with something else -- Group
 // on a router group, Scan on a scanner -- are left alone when the receiver
 // is not written down, because there the ambiguity is real.
-func queryBuilderCalls(file SourceFile) []string {
+func queryBuilderCalls(file SourceFile, checker *TypeChecker) []string {
 	var offenders []string
 
 	ast.Inspect(file.File, func(node ast.Node) bool {
@@ -857,9 +1121,192 @@ func queryBuilderCalls(file SourceFile) []string {
 		if !ok {
 			return true
 		}
-		// The names bound to a known HTTP type in this function.
+		ast.Inspect(decl.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			selector, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			name := selector.Sel.Name
+
+			// A receiver that is written with a type the HTTP layer
+			// owns is fine, whatever the method is called.
+			if isKnownNonDatabaseType(selector.X) {
+				return true
+			}
+			// A receiver that is written with the database type is
+			// what the rule forbids.
+			if IsGormDBType(selector.X) {
+				offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a database handle")
+				return true
+			}
+
+			// The receiver's TYPE is what decides. A receiver that
+			// is a *gorm.DB -- however it was written, under an
+			// alias or through a named type in another package --
+			// is a database handle, and the method it is asked for
+			// does not matter: gorm has thirty-seven public methods
+			// on *DB, and a list of names is a list of the ones the
+			// check happens to know.
+			receiverType := checker.TypeOfExpr(selector.X)
+			if receiverType != nil {
+				if IsTypeFromPackage(receiverType, GormPackagePath) {
+					offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a database handle")
+					return true
+				}
+				// A receiver of a type the HTTP layer owns is
+				// fine, whatever the method is called.
+				if isHTTPType(receiverType) {
+					return true
+				}
+			}
+
+			// A receiver that is a PACKAGE -- util.Error, fmt.Sprintf,
+			// http.MaxBytesReader -- is not a value at all. It is a
+			// function in some package, and no package is a database
+			// handle.
+			if ident, isIdent := selector.X.(*ast.Ident); isIdent {
+				if obj := checker.ObjectOf(ident); obj != nil {
+					if _, isPkg := obj.(*types.PkgName); isPkg {
+						return true
+					}
+				}
+			}
+
+			// The receiver is a value whose type the checker knows
+			// and which is not a database handle. Whatever it is --
+			// an error, a request, an application layer -- calling a
+			// method on it is not the rule this check is about.
+			if receiverType != nil {
+				return true
+			}
+
+			// The receiver's type the checker does not know. This
+			// is where the handle reached through a helper lives:
+			// h.database().Where(...). It is reported, because it
+			// is the shape the rule is most often broken in and
+			// because a query builder is the only thing in this
+			// layer that has one.
+			offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a value the handler obtained at runtime")
+			return true
+		})
+		return true
+	})
+	return offenders
+}
+
+// httpNamesOf returns the names bound to an HTTP type in a function.
+func httpNamesOf(decl *ast.FuncDecl, checker *TypeChecker) map[string]bool {
+	names := map[string]bool{}
+	ast.Inspect(decl.Body, func(node ast.Node) bool {
+		ident, ok := node.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		obj := checker.ObjectOf(ident)
+		if obj == nil {
+			return true
+		}
+		t := obj.Type()
+		if pointer, ok := t.(*types.Pointer); ok {
+			t = pointer.Elem()
+		}
+		if isHTTPType(t) {
+			names[ident.Name] = true
+		}
+		return true
+	})
+	return names
+}
+
+// isHTTPType reports whether a type is one the HTTP layer legitimately
+// calls methods on: gin's context, engine and router group, and the
+// scanner and the reader.
+func isHTTPType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	if pointer, ok := t.(*types.Pointer); ok {
+		t = pointer.Elem()
+	}
+	named, ok := t.(*types.Named)
+	if !ok {
+		return false
+	}
+	obj := named.Obj()
+	if obj == nil || obj.Pkg() == nil {
+		return false
+	}
+	switch obj.Pkg().Path() {
+	case "github.com/gin-gonic/gin", "bufio":
+		return true
+	}
+	return false
+}
+
+// databaseNamesOf returns the names bound to a database handle in a
+// function.
+func databaseNamesOf(decl *ast.FuncDecl, checker *TypeChecker) map[string]bool {
+	names := map[string]bool{}
+	ast.Inspect(decl.Body, func(node ast.Node) bool {
+		ident, ok := node.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		obj := checker.ObjectOf(ident)
+		if obj == nil {
+			return true
+		}
+		if IsTypeFromPackage(obj.Type(), GormPackagePath) {
+			names[ident.Name] = true
+		}
+		return true
+	})
+	return names
+}
+
+// databaseReachByShape is the source-shape reading of the database check.
+//
+// It is the fallback for when the type information cannot be built. It is
+// weaker than the type-based reading on purpose: it cannot know the type of
+// a receiver that is not written down, so it falls back on the method name.
+func databaseReachByShape(file SourceFile) []string {
+	var offenders []string
+
+	for _, decl := range file.File.Decls {
+		switch typed := decl.(type) {
+		case *ast.GenDecl:
+			if typed.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range typed.Specs {
+				value, ok := spec.(*ast.ValueSpec)
+				if !ok || value.Type == nil {
+					continue
+				}
+				if IsGormDBType(value.Type) {
+					offenders = append(offenders, file.Position(value.Type)+": a *gorm.DB is declared here")
+				}
+			}
+		case *ast.FuncDecl:
+			offenders = append(offenders, gormDBParams(file, typed)...)
+		}
+	}
+	for _, field := range structFields(file) {
+		if IsGormDBType(field.Type) {
+			offenders = append(offenders, file.Position(field.Type)+": "+field.Name+" holds a *gorm.DB")
+		}
+	}
+
+	ast.Inspect(file.File, func(node ast.Node) bool {
+		decl, ok := node.(*ast.FuncDecl)
+		if !ok {
+			return true
+		}
 		httpNames := IdentifiersOfType(decl, isKnownNonDatabaseType)
-		// The names bound to a database handle in this function.
 		databaseNames := IdentifiersOfType(decl, IsGormDBType)
 
 		ast.Inspect(decl.Body, func(node ast.Node) bool {
@@ -875,42 +1322,25 @@ func queryBuilderCalls(file SourceFile) []string {
 			if !gormQueryMethods[name] && !nonDatabaseMethodNames[name] {
 				return true
 			}
-
-			// A receiver that is written with a type the HTTP layer owns
-			// is fine, whatever the method is called.
 			if isKnownNonDatabaseType(selector.X) {
 				return true
 			}
-			// A receiver that is written with the database type is what
-			// the rule forbids.
 			if IsGormDBType(selector.X) {
 				offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a database handle")
 				return true
 			}
-
 			receiver, isName := selector.X.(*ast.Ident)
 			if !isName {
-				// The receiver is a call or a field access: a value whose
-				// type is not written here. It is reported, because that is
-				// how a query builder arrives when the handle is reached
-				// through a helper.
 				offenders = append(offenders, file.PositionOf(call.Pos())+": "+name+" is called on a value the handler obtained at runtime")
 				return true
 			}
-
-			// A name bound to an HTTP type in this function is fine.
 			if httpNames[receiver.Name] {
 				return true
 			}
-			// A name bound to a database handle is what the rule forbids.
 			if databaseNames[receiver.Name] {
 				offenders = append(offenders, file.PositionOf(call.Pos())+": "+receiver.Name+"."+name+" is a database query")
 				return true
 			}
-			// A name whose type is not written down: the check cannot tell
-			// what it is. It is reported when the method is one only a
-			// query builder has, and left alone when the name is one the
-			// HTTP layer shares with something else.
 			if nonDatabaseMethodNames[name] {
 				return true
 			}

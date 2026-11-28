@@ -245,6 +245,13 @@ func IsAppPackage(pkg string) bool {
 // file's own directory is used rather than its package clause, because a
 // check about "which domain is this file in" is answered by where the file
 // lives.
+//
+// A file in a SUBPACKAGE of a domain belongs to the DOMAIN, not to the
+// subpackage: internal/app/board/queries is part of the board domain, and
+// the rule that applies to it is the rule that applies to the board. That
+// is what IsAppPackage's own comment promises, and a domain that imports
+// its own subpackage is not a violation of "two domains import each
+// other".
 func AppPackageOf(file *SourceFile) string {
 	return appPackageOfDir(filepath.Dir(file.Path))
 }
@@ -260,7 +267,16 @@ func appPackageOfDir(dir string) string {
 	if index < 0 {
 		return ""
 	}
-	return directory[index+len("internal/"):]
+	// The directory after the marker is the path under internal/app/:
+	// "board", "board/queries", "task".
+	rest := directory[index+len(marker):]
+	// A subpackage of a domain is part of that domain: the first
+	// segment is the domain, so internal/app/board/queries belongs to
+	// app/board.
+	if domain, _, found := strings.Cut(rest, "/"); found {
+		return "app/" + domain
+	}
+	return "app/" + rest
 }
 
 // IsHandlerType reports whether a type expression is *handler.Handler.
