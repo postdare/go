@@ -115,7 +115,6 @@ func (s *Service) CancelTask(ctx context.Context, taskID uint64) error {
 	if task.Status != model.TaskPending && task.Status != model.TaskRunning {
 		return ErrTaskNotCancelable
 	}
-	s.cancelTask(taskID)
 	result := s.DB.WithContext(ctx).Model(&model.DeployTask{}).
 		Where("id = ? AND status IN ?", taskID, []string{model.TaskPending, model.TaskRunning}).
 		Updates(map[string]interface{}{
@@ -129,6 +128,26 @@ func (s *Service) CancelTask(ctx context.Context, taskID uint64) error {
 	if result.RowsAffected == 0 {
 		return ErrTaskNotCancelable
 	}
+	// The row says canceled now, and only then is the running command told
+	// to stop.
+	//
+	// The order matters. "Canceled" is a fact, and the row is where every
+	// other part of the system looks it up: a stage that gets killed by the
+	// cancellation reads the row to decide whether it was canceled or it
+	// failed. Cancelling the context first leaves a window in which the row
+	// still says "running" while the command has already been killed, and a
+	// stage that reads it in that window decides it failed. A failed task
+	// runs its deferred stages, so a task the operator canceled would send
+	// its failure notification -- the one that says the deploy went wrong,
+	// when in fact the operator stopped it.
+	//
+	// Marking the row first removes that window: by the time the command is
+	// told to stop, the row already says "canceled", so the stage reads
+	// "canceled" and the task ends canceled, with no failure notification.
+	//
+	// Nothing else changes. The task still ends up canceled, with the same
+	// fail_reason, and the HTTP answer is the same.
+	s.cancelTask(taskID)
 	return nil
 }
 
