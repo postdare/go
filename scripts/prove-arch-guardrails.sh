@@ -108,6 +108,12 @@ banner() {
 # Applies the violation, records the red output, restores, records the
 # green output, and fails if the red output is not a failure or the green
 # output is not a pass.
+#
+# The violator has to say that it applied the violation. A violator that
+# quietly changed nothing -- because the code it was written against has
+# moved -- would otherwise look exactly like a guardrail that did not go
+# red, and the two are told apart only by reading the diff. So the violator
+# prints a line saying what it changed, and this checks it is there.
 run_case() {
   local name="$1"
   local test="$2"
@@ -117,12 +123,24 @@ run_case() {
 
   banner "CASE $name"
   echo "--- applying the deliberate violation ---"
-  python3 "$violator" || {
+  local applied
+  applied="$(python3 "$violator")" || {
     echo "could not apply the violation" >&2
     CASES_FAILED=$((CASES_FAILED + 1))
     restore
     return
   }
+  echo "$applied"
+
+  if ! echo "$applied" | grep -q "APPLIED"; then
+    echo "CASE $name FAILED: the violation did not apply."
+    echo "  The violator is written against code that has moved. A violator that"
+    echo "  changes nothing looks exactly like a guardrail that does not go red,"
+    echo "  and the two must not be confused."
+    CASES_FAILED=$((CASES_FAILED + 1))
+    restore
+    return
+  fi
 
   go test ./internal/archtest/ -run "$test" -count=1 > "$OUT/$name.red.txt" 2>&1
   local red_status=$?
@@ -164,22 +182,28 @@ VIO_DIR="$(mktemp -d)"
 cat > "$VIO_DIR/1a_handler_holds_a_database_handle.py" <<'PYEOF'
 # The Handler holds a database handle again.
 path = "internal/handler/router.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
-    "type Handler struct {\n\tConfig  *config.Config",
-    "type Handler struct {\n\tDB      *gorm.DB\n\tConfig  *config.Config",
+    "type Handler struct {\n\tConfig *config.Config",
+    "type Handler struct {\n\tDB     *gorm.DB\n\tConfig *config.Config",
 )
 source = source.replace(
-    "\treturn &Handler{\n\t\tConfig:     cfg,",
-    "\treturn &Handler{\n\t\tDB:         database,\n\t\tConfig:     cfg,",
+    '\t"github.com/hellodeveye/postdare-go/internal/config"',
+    '\t"github.com/hellodeveye/postdare-go/internal/config"\n\t"gorm.io/gorm"',
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/1b_handler_runs_a_query_through_a_helper.py" <<'PYEOF'
 # A handler borrows a database handle for one call and queries with it.
 path = "internal/handler/attachments.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "func (h *Handler) GetAttachment(c *gin.Context) {",
     "func (h *Handler) GetAttachment(c *gin.Context) {\n"
@@ -196,13 +220,18 @@ source = source.replace(
     '\t"github.com/hellodeveye/postdare-go/internal/util"\n\t"gorm.io/gorm"',
 )
 source += "\n\nfunc (h *Handler) database() *gorm.DB {\n\treturn nil\n}\n"
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/1c_handler_queries_through_the_service_handle.py" <<'PYEOF'
 # A handler queries the database through the handle the service layer holds.
 path = "internal/handler/dashboard.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "func (h *Handler) DashboardSummary(c *gin.Context) {",
     "func (h *Handler) DashboardSummary(c *gin.Context) {\n"
@@ -215,49 +244,70 @@ if "internal/model" not in source:
         '\t"github.com/hellodeveye/postdare-go/internal/model"\n'
         '\t"github.com/hellodeveye/postdare-go/internal/util"',
     )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/2a_app_layer_imports_the_http_layer.py" <<'PYEOF'
 # An application layer imports the HTTP layer.
 path = "internal/app/user/user.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "import (",
     'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/handler"',
     1,
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
-cat > "$VIO_DIR/2b_app_layer_imports_the_service_layer.py" <<'PYEOF'
-# An application layer imports the wiring, which would close a cycle.
+cat > "$VIO_DIR/2b_app_layer_imports_the_composition_root.py" <<'PYEOF'
+# An application layer imports the composition root, which would close a
+# cycle.
 path = "internal/app/user/user.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "import (",
-    'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/service"',
+    'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/wire"',
     1,
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/3_app_layers_import_each_other.py" <<'PYEOF'
 # One application layer imports another.
 path = "internal/app/user/service.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "import (",
     'import (\n\t_ "github.com/hellodeveye/postdare-go/internal/app/board"',
     1,
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/3b_the_app_layer_exception_goes_stale.py" <<'PYEOF'
 # The recorded exception names an import that is no longer there.
 path = "internal/app/task/stage.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     '\t"github.com/hellodeveye/postdare-go/internal/app/report"\n', ""
 )
@@ -267,6 +317,10 @@ source = source.replace(
     "func stageCommandEnv(project model.Project, task model.DeployTask) map[string]string {\n"
     "\treturn map[string]string{}\n}",
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
@@ -274,22 +328,32 @@ cat > "$VIO_DIR/4_handler_holds_the_composition_root.py" <<'PYEOF'
 # The Handler holds the composition root, which is a way to reach every
 # domain without going through the layer that owns the rules.
 path = "internal/handler/router.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "type Handler struct {\n\tConfig *config.Config",
     "type Handler struct {\n\tConfig *config.Config\n\tServer *wire.Server",
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/4b_the_service_call_exception_goes_stale.py" <<'PYEOF'
 # The recorded exception names a field the Handler no longer holds.
 path = "internal/archtest/layering_test.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "var serviceCallExceptions = map[string]string{}",
     "var serviceCallExceptions = map[string]string{\n\t\"Gone\": \"a field that is not there\",\n}",
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
@@ -297,7 +361,8 @@ cat > "$VIO_DIR/5_an_error_code_written_outside_internal.py" <<'PYEOF'
 # An error code written as a string literal, outside the directory the
 # existing guardrail scans.
 path = "main.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     'import (\n\t"fmt"\n\t"io"\n\t"os"\n',
     'import (\n\t"fmt"\n\t"io"\n\t"os"\n\n'
@@ -310,19 +375,28 @@ source = source.replace(
     '\tutil.Error(c, 400, "INVALID_PAYLOAD", "leaked", nil)\n'
     "}\n\nfunc usage(w io.Writer) {",
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/6_an_error_code_passed_through_a_variable.py" <<'PYEOF'
 # An error code that is the right value but is not a reference to the table.
 path = "internal/handler/dashboard.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     "func (h *Handler) DashboardSummary(c *gin.Context) {",
     "func (h *Handler) DashboardSummary(c *gin.Context) {\n"
     "\tcode := apierr.NOT_FOUND\n"
     '\tutil.Error(c, 404, code, "leaked through a variable", nil)',
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
@@ -333,11 +407,16 @@ cat > "$VIO_DIR/7_a_rule_whose_subject_is_gone.py" <<'PYEOF'
 # paths, finds none that match a package that is not there any more, and
 # reports success without having looked at anything.
 path = "internal/archtest/layering_test.go"
-source = open(path).read()
+original = open(path).read()
+source = original
 source = source.replace(
     '"wire":    "the composition root',
     '"service": "the composition root',
 )
+if source == original:
+    print("NOT APPLIED: the text this violation targets is gone")
+else:
+    print("APPLIED")
 open(path, "w").write(source)
 PYEOF
 
@@ -361,9 +440,9 @@ run_case 2a_app_layer_imports_the_http_layer \
   TestAppLayersDoNotImportTheTransportOrTheWiring \
   "$VIO_DIR/2a_app_layer_imports_the_http_layer.py"
 
-run_case 2b_app_layer_imports_the_service_layer \
+run_case 2b_app_layer_imports_the_composition_root \
   TestAppLayersDoNotImportTheTransportOrTheWiring \
-  "$VIO_DIR/2b_app_layer_imports_the_service_layer.py"
+  "$VIO_DIR/2b_app_layer_imports_the_composition_root.py"
 
 run_case 3_app_layers_import_each_other \
   TestAppLayersDoNotImportEachOther \
