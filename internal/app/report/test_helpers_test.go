@@ -3,6 +3,8 @@ package report
 import (
 	"context"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -36,6 +38,32 @@ func (r *stageRecorder) SaveStage(ctx context.Context, stage model.DeployTaskSta
 	return nil
 }
 
+// deployStub is the deploy the report layer borrows.
+//
+// The report layer asks the deploy what commits it covers and what
+// environment its command stages run with. The stub answers with the rule
+// the deploy layer states, so the capture is exercised without the deploy
+// pipeline running.
+type deployStub struct{}
+
+func (deployStub) CommitRange(task model.DeployTask) (string, string) {
+	if task.TriggerType == model.TriggerWebhook {
+		return strings.TrimSpace(task.BeforeCommitID), strings.TrimSpace(task.CommitID)
+	}
+	return "HEAD^", "HEAD"
+}
+
+func (deployStub) CommandEnv(project model.Project, task model.DeployTask) map[string]string {
+	base, target := deployStub{}.CommitRange(task)
+	return map[string]string{
+		"POSTDARE_TASK_ID":          strconv.FormatUint(task.ID, 10),
+		"POSTDARE_TRIGGER_TYPE":     task.TriggerType,
+		"POSTDARE_PROJECT_DIR":      project.AppDir,
+		"POSTDARE_COMMIT_ID":        target,
+		"POSTDARE_BEFORE_COMMIT_ID": base,
+	}
+}
+
 // newTestReportService builds the application layer over a fresh database.
 func newTestReportService(t *testing.T) (*ReportService, *stageRecorder) {
 	t.Helper()
@@ -53,6 +81,6 @@ func newTestReportService(t *testing.T) (*ReportService, *stageRecorder) {
 	hub := sse.NewHub()
 	logger := zap.NewNop()
 	recorder := &stageRecorder{}
-	svc := New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, recorder)
+	svc := New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, recorder, deployStub{})
 	return svc, recorder
 }

@@ -409,18 +409,27 @@ open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/3b_the_app_layer_exception_goes_stale.py" <<'PYEOF'
-# The recorded exception names an import that is no longer there.
-path = "internal/app/task/stage.go"
+# A recorded exception names an import that is no longer there.
+#
+# The list of exceptions is empty at the moment, so the violation records one
+# that points at an import which does not exist: the task layer does not
+# import the report layer any more. The check that reads the list has to go
+# red on it, because an exception that points at an import which is gone
+# describes nothing.
+path = "internal/archtest/layering_test.go"
 original = open(path).read()
 source = original
 source = source.replace(
-    '\t"github.com/hellodeveye/postdare-go/internal/app/report"\n', ""
-)
-source = source.replace(
-    "func stageCommandEnv(project model.Project, task model.DeployTask) map[string]string {\n"
-    "\treturn report.StageCommandEnv(project, task)\n}",
-    "func stageCommandEnv(project model.Project, task model.DeployTask) map[string]string {\n"
-    "\treturn map[string]string{}\n}",
+    "var appLayerPairExceptions = []appLayerPair{}",
+    "var appLayerPairExceptions = []appLayerPair{\n"
+    "\t{\n"
+    '\t\tFrom: "app/task",\n'
+    '\t\tTo:   "app/report",\n'
+    '\t\tFile: "internal/app/task/stage.go",\n'
+    '\t\tReason: "an exception for an import that is not there",\n'
+    '\t\tRemoveWhen: "never",\n'
+    "\t},\n"
+    "}",
 )
 if source == original:
     print("NOT APPLIED: the text this violation targets is gone")

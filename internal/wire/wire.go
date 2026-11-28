@@ -92,12 +92,13 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 	}
 	srv.Attachments = attachment.New(database, cfg, logger)
 	// The task layer and the report layer borrow from one another: the report
-	// layer records its capture on a deploy stage, and the deploy pipeline
-	// captures reports. They are built in that order -- the task layer
-	// first, so the report layer has a stage bookkeeper -- and then handed
-	// the report layer to the task layer.
+	// layer records its capture on a deploy stage and asks the deploy what
+	// commits it covers, and the deploy pipeline captures reports. They are
+	// built in that order -- the task layer first, so the report layer has a
+	// stage bookkeeper and a deploy to ask -- and then handed the report
+	// layer to the task layer.
 	srv.Tasks = task.New(database, cfg, cmdRunner, hub, notifier.New(logger), logger, nil)
-	srv.Reports = report.New(database, cfg, cmdRunner, hub, srv.Tasks)
+	srv.Reports = report.New(database, cfg, cmdRunner, hub, srv.Tasks, srv.Tasks)
 	srv.Tasks.Reports = srv.Reports
 	// The board layer borrows the attachment bookkeeping through a port, and
 	// the webhook layer borrows the deploy pipeline through a port. Neither

@@ -376,3 +376,54 @@ func TestCapturePreviewIsBoundedAndReadable(t *testing.T) {
 		t.Fatalf("a cut preview must show it was cut: %s", long)
 	}
 }
+
+// The report layer asks the deploy what commits it covers, rather than
+// computing the range itself. The deploy owns the rule -- the commit ids are
+// columns of the deploy's own row -- so a report that describes a range the
+// deploy did not state is a report that describes the wrong thing.
+func TestTheReportAsksTheDeployForTheCommitRange(t *testing.T) {
+	svc, _ := newTestReportService(t)
+	project := model.Project{Name: "app", ProjectKey: "asked", AppDir: t.TempDir(), GitProvider: model.GitProviderGitHub, Branch: "main"}
+	if err := svc.DB.Create(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	task := model.DeployTask{ProjectID: project.ID, TriggerType: model.TriggerManual, Status: model.TaskSuccess, LogFile: svc.Config.Deploy.LogDir + "/asked.log"}
+	if err := svc.DB.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// The deploy the layer is wired to says something other than what the
+	// layer would have computed on its own.
+	svc.Deploy = askingDeploy{}
+	payload := `{"report_type":"ai_review","status":"success","conclusion":"clean","summary":"ok","issues":[],"markdown":""}`
+	if err := svc.RunReportCommandStage(context.Background(), project, &task, "ai_review", "printf '%s' '"+payload+"'", model.ReportTypeAIReview); err != nil {
+		t.Fatal(err)
+	}
+	var row model.Report
+	if err := svc.DB.Where("task_id = ?", task.ID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.CommitID != "asked-target" || row.BeforeCommitID != "asked-base" {
+		t.Fatalf("expected the range the deploy stated, got %q..%q", row.BeforeCommitID, row.CommitID)
+	}
+}
+
+// askingDeploy is a deploy that states a commit range of its own, so a test
+// can tell the difference between the range the deploy stated and the one the
+// report layer would have computed for itself.
+type askingDeploy struct{}
+
+func (askingDeploy) CommitRange(task model.DeployTask) (string, string) {
+	return "asked-base", "asked-target"
+}
+
+func (askingDeploy) CommandEnv(project model.Project, task model.DeployTask) map[string]string {
+	base, target := askingDeploy{}.CommitRange(task)
+	return map[string]string{
+		"POSTDARE_TASK_ID":          "1",
+		"POSTDARE_TRIGGER_TYPE":     task.TriggerType,
+		"POSTDARE_PROJECT_DIR":      project.AppDir,
+		"POSTDARE_COMMIT_ID":        target,
+		"POSTDARE_BEFORE_COMMIT_ID": base,
+	}
+}
