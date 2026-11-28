@@ -60,16 +60,19 @@ func (h *Handler) handleWebhook(c *gin.Context, provider string, parser webhook.
 	}
 	// The protocol layer decides what the payload says and whether it is
 	// authentic; the application layer decides what to do about it. The
-	// project's secret is needed for the first question, so it is read
-	// through the application layer, which owns the project.
-	project, secret := h.Webhooks.ProjectSecret(c.Request.Context(), projectKey)
+	// project is resolved by the application layer, which owns it, and the
+	// secret it holds is what the signature is checked against -- so the
+	// check is handed over as a question and answered here.
 	ev, parseErr := parser.Parse(c.Request.Header, body)
 	if parseErr != nil {
 		ev = &webhook.Event{Provider: webhook.GitProvider(provider), RawPayload: body}
 	}
-	signatureValid := parser.VerifySignature(secret, c.Request.Header, body)
-	if provider == model.GitProviderGitee && secret != "" {
-		signatureValid = signatureValid || subtle.ConstantTimeCompare([]byte(c.Query("token")), []byte(secret)) == 1
+	verify := func(secret string) bool {
+		valid := parser.VerifySignature(secret, c.Request.Header, body)
+		if provider == model.GitProviderGitee && secret != "" {
+			valid = valid || subtle.ConstantTimeCompare([]byte(c.Query("token")), []byte(secret)) == 1
+		}
+		return valid
 	}
 
 	decision, err := h.Webhooks.HandlePush(c.Request.Context(), appwebhook.Incoming{
@@ -77,7 +80,8 @@ func (h *Handler) handleWebhook(c *gin.Context, provider string, parser webhook.
 		ProjectKey: projectKey,
 		Body:       body,
 		Event:      ev,
-	}, project, signatureValid)
+		Verify:     verify,
+	})
 	if err != nil {
 		h.deployTaskError(c, err)
 		return

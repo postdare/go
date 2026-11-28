@@ -28,6 +28,14 @@ type Incoming struct {
 	Body []byte
 	// Event is what the protocol layer made of the payload.
 	Event *protocol.Event
+	// Verify reports whether the push carries the project's own signature.
+	//
+	// The transport supplies it, because only the protocol layer knows how
+	// a provider presents its signature. This package asks the question and
+	// acts on the answer; it never learns what a signature is. The secret
+	// the project holds is the argument, so the project is looked up once
+	// and the answer is about that project.
+	Verify func(secret string) bool
 }
 
 // Decision is what the application layer concluded about an inbound push.
@@ -98,14 +106,14 @@ func (s *WebhookService) RecordEvent(ctx context.Context, event *model.WebhookEv
 	return nil
 }
 
-// ProjectSecret resolves the project a push addressed, and the secret its
+// projectSecret resolves the project a push addressed, and the secret its
 // signature is checked against.
 //
 // The lookup belongs here rather than in the handler: the secret is the
 // project's, and the rules about what an authentic push may do are the
 // domain's. A key that names no project answers a nil project and an empty
 // secret -- the caller then knows there is nothing to check against.
-func (s *WebhookService) ProjectSecret(ctx context.Context, projectKey string) (*model.Project, string) {
+func (s *WebhookService) projectSecret(ctx context.Context, projectKey string) (*model.Project, string) {
 	var project model.Project
 	if err := s.DB.WithContext(ctx).Where("project_key = ?", projectKey).First(&project).Error; err != nil {
 		return nil, ""
@@ -115,14 +123,16 @@ func (s *WebhookService) ProjectSecret(ctx context.Context, projectKey string) (
 
 // HandlePush decides what an inbound push means and does it.
 //
-// The project is passed in rather than looked up again: the caller has
-// already had to resolve it to authenticate the push, and the rules below
-// need the same row.
+// The project is resolved here, so the caller cannot hand over a project
+// that does not match the key the push addressed. It has to be resolved
+// before the signature can be checked anyway: the secret the check needs
+// belongs to the project.
 //
-// signatureValid is the protocol layer's verdict on the request. It is
-// arrived at before this is called -- authenticity is a property of the
-// request, not a rule about what to do with it -- and it is used here only to
-// decide what to do with the answer.
+// The signature's verdict is the transport's to give -- only the protocol
+// layer knows how a provider presents its signature -- and it arrives as
+// in.Verify, a question this package asks with the project's secret. This
+// package never learns what a signature is; it only learns whether the push
+// was authentic, and decides what to do about that.
 //
 // The order of the checks is the order of the reasons a push is ignored, and
 // it is the order an operator reads them in: a push for a project that is
@@ -131,7 +141,13 @@ func (s *WebhookService) ProjectSecret(ctx context.Context, projectKey string) (
 //
 // A deploy error is returned as it came, so the caller can tell a busy
 // project from a failing one.
-func (s *WebhookService) HandlePush(ctx context.Context, in Incoming, project *model.Project, signatureValid bool) (*Decision, error) {
+func (s *WebhookService) HandlePush(ctx context.Context, in Incoming) (*Decision, error) {
+	project, secret := s.projectSecret(ctx, in.ProjectKey)
+	signatureValid := false
+	if project != nil && in.Verify != nil {
+		signatureValid = in.Verify(secret)
+	}
+
 	ev := in.Event
 	dbEvent := &model.WebhookEvent{
 		Provider:       in.Provider,

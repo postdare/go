@@ -21,7 +21,8 @@ func TestHandlePushStartsADeploy(t *testing.T) {
 		ProjectKey: "gh-proj",
 		Body:       []byte(`{"ref":"refs/heads/main"}`),
 		Event:      pushEvent("main"),
-	}, &project, true)
+		Verify:     func(secret string) bool { return true },
+	})
 	if err != nil {
 		t.Fatalf("HandlePush returned error: %v", err)
 	}
@@ -65,22 +66,29 @@ func TestHandlePushStartsADeploy(t *testing.T) {
 // refuses a push: each records the event and says why.
 func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 	tests := []struct {
-		name           string
-		provider       string
-		projectKey     string
+		name       string
+		provider   string
+		projectKey string
+		// signatureValid is what the verifier answers when it is asked.
 		signatureValid bool
 		eventType      string
 		branch         string
 		wantReason     string
+		// wantSignatureValid is what ends up on the recorded event. It
+		// differs from signatureValid for a project that is not there:
+		// there is no secret to check against, so the verdict is false
+		// however good the signature was.
+		wantSignatureValid bool
 	}{
 		{
-			name:           "project not found",
-			provider:       model.GitProviderGitHub,
-			projectKey:     "no-such-project",
-			signatureValid: true,
-			eventType:      "push",
-			branch:         "main",
-			wantReason:     "project not found",
+			name:               "project not found",
+			provider:           model.GitProviderGitHub,
+			projectKey:         "no-such-project",
+			signatureValid:     true,
+			eventType:          "push",
+			branch:             "main",
+			wantReason:         "project not found",
+			wantSignatureValid: false,
 		},
 		{
 			name:           "provider mismatch",
@@ -89,7 +97,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			signatureValid: true,
 			eventType:      "push",
 			branch:         "main",
-			wantReason:     "project git_provider mismatch",
+			wantReason:         "project git_provider mismatch",
+			wantSignatureValid: true,
 		},
 		{
 			name:           "invalid signature",
@@ -98,7 +107,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			signatureValid: false,
 			eventType:      "push",
 			branch:         "main",
-			wantReason:     "invalid webhook signature or token",
+			wantReason:         "invalid webhook signature or token",
+			wantSignatureValid: false,
 		},
 		{
 			name:           "unsupported event type",
@@ -107,7 +117,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			signatureValid: true,
 			eventType:      "issues",
 			branch:         "main",
-			wantReason:     "unsupported event type",
+			wantReason:         "unsupported event type",
+			wantSignatureValid: true,
 		},
 		{
 			name:           "auto deploy disabled",
@@ -116,7 +127,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			signatureValid: true,
 			eventType:      "push",
 			branch:         "main",
-			wantReason:     "auto deploy disabled",
+			wantReason:         "auto deploy disabled",
+			wantSignatureValid: true,
 		},
 		{
 			name:           "branch mismatch",
@@ -125,7 +137,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			signatureValid: true,
 			eventType:      "push",
 			branch:         "main",
-			wantReason:     "branch mismatch",
+			wantReason:         "branch mismatch",
+			wantSignatureValid: true,
 		},
 	}
 
@@ -137,12 +150,6 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			newProject(t, svc, "noauto-proj", model.GitProviderGitHub, "secret", "main", false)
 			newProject(t, svc, "branch-proj", model.GitProviderGitHub, "secret", "release", true)
 
-			var project *model.Project
-			if tt.projectKey != "no-such-project" {
-				p, _ := svc.ProjectSecret(context.Background(), tt.projectKey)
-				project = p
-			}
-
 			event := pushEvent(tt.branch)
 			event.EventType = tt.eventType
 
@@ -151,7 +158,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 				ProjectKey: tt.projectKey,
 				Body:       []byte(`{"ref":"refs/heads/main"}`),
 				Event:      event,
-			}, project, tt.signatureValid)
+				Verify:     func(secret string) bool { return tt.signatureValid },
+			})
 			if err != nil {
 				t.Fatalf("HandlePush returned error: %v", err)
 			}
@@ -179,8 +187,8 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 			if events[0].Handled {
 				t.Fatalf("expected the recorded event not to be handled")
 			}
-			if events[0].SignatureValid != tt.signatureValid {
-				t.Fatalf("recorded signature verdict = %v, want %v", events[0].SignatureValid, tt.signatureValid)
+			if events[0].SignatureValid != tt.wantSignatureValid {
+				t.Fatalf("recorded signature verdict = %v, want %v", events[0].SignatureValid, tt.wantSignatureValid)
 			}
 		})
 	}
@@ -190,7 +198,7 @@ func TestHandlePushRecordsTheReasonItDidNothing(t *testing.T) {
 // a deploy is still recorded, with the reason it failed.
 func TestHandlePushRecordsADeployFailure(t *testing.T) {
 	svc := newTestService(t)
-	project := newProject(t, svc, "gh-proj", model.GitProviderGitHub, "secret", "main", true)
+	newProject(t, svc, "gh-proj", model.GitProviderGitHub, "secret", "main", true)
 	svc.Deploys.Err = errors.New("project has a running deploy task")
 
 	_, err := svc.HandlePush(context.Background(), Incoming{
@@ -198,7 +206,8 @@ func TestHandlePushRecordsADeployFailure(t *testing.T) {
 		ProjectKey: "gh-proj",
 		Body:       []byte(`{"ref":"refs/heads/main"}`),
 		Event:      pushEvent("main"),
-	}, &project, true)
+		Verify:     func(secret string) bool { return true },
+	})
 	if err == nil {
 		t.Fatalf("expected the deploy error to come back")
 	}
@@ -222,7 +231,7 @@ func TestHandlePushRecordsADeployFailure(t *testing.T) {
 // arrived: the payload is the evidence of what the provider sent.
 func TestHandlePushKeepsTheRawPayload(t *testing.T) {
 	svc := newTestService(t)
-	project := newProject(t, svc, "gh-proj", model.GitProviderGitHub, "secret", "main", true)
+	newProject(t, svc, "gh-proj", model.GitProviderGitHub, "secret", "main", true)
 	body := []byte(`{"ref":"refs/heads/main","after":"abc"}`)
 
 	if _, err := svc.HandlePush(context.Background(), Incoming{
@@ -230,7 +239,8 @@ func TestHandlePushKeepsTheRawPayload(t *testing.T) {
 		ProjectKey: "gh-proj",
 		Body:       body,
 		Event:      pushEvent("main"),
-	}, &project, true); err != nil {
+		Verify:     func(secret string) bool { return true },
+	}); err != nil {
 		t.Fatalf("HandlePush returned error: %v", err)
 	}
 
@@ -250,7 +260,7 @@ func TestProjectSecretAnswersTheProjectItFinds(t *testing.T) {
 	svc := newTestService(t)
 	newProject(t, svc, "gh-proj", model.GitProviderGitHub, "s3cr3t", "main", true)
 
-	project, secret := svc.ProjectSecret(context.Background(), "gh-proj")
+	project, secret := svc.projectSecret(context.Background(), "gh-proj")
 	if project == nil {
 		t.Fatalf("expected the project to be found")
 	}
@@ -258,7 +268,7 @@ func TestProjectSecretAnswersTheProjectItFinds(t *testing.T) {
 		t.Fatalf("secret = %q, want %q", secret, "s3cr3t")
 	}
 
-	project, secret = svc.ProjectSecret(context.Background(), "no-such-project")
+	project, secret = svc.projectSecret(context.Background(), "no-such-project")
 	if project != nil {
 		t.Fatalf("expected no project for an unknown key, got %+v", project)
 	}
@@ -347,7 +357,7 @@ func TestLoadEventAnswersTheEventItFinds(t *testing.T) {
 // one the push arrived on, not the one the event was parsed with.
 func TestHandlePushKeepsTheEventProvider(t *testing.T) {
 	svc := newTestService(t)
-	project := newProject(t, svc, "gitee-proj", model.GitProviderGitee, "secret", "main", true)
+	newProject(t, svc, "gitee-proj", model.GitProviderGitee, "secret", "main", true)
 	event := pushEvent("main")
 	event.Provider = protocol.GitProviderGitHub
 
@@ -356,7 +366,8 @@ func TestHandlePushKeepsTheEventProvider(t *testing.T) {
 		ProjectKey: "gitee-proj",
 		Body:       []byte(`{}`),
 		Event:      event,
-	}, &project, true); err != nil {
+		Verify:     func(secret string) bool { return true },
+	}); err != nil {
 		t.Fatalf("HandlePush returned error: %v", err)
 	}
 
