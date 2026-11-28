@@ -122,15 +122,23 @@ func TestErrorCodesAreNamedNotWritten(t *testing.T) {
 	}
 }
 
-// TestEveryNamedErrorCodeIsDefined asserts that every apierr constant the
-// module names is one apierr actually defines.
+// TestEveryErrorCodeIsAnApierrConstant asserts two things about the code
+// every util.Error call answers with.
 //
-// A constant that does not exist does not compile, so this cannot fail
-// today -- and that is the point. The check is here so that the guarantee
-// is made by something in the module rather than by the compiler alone,
-// and so that a future change to how the codes are named -- a different
-// package, a generated table -- has a place to be asserted.
-func TestEveryNamedErrorCodeIsDefined(t *testing.T) {
+// First, that the code is named through internal/apierr -- that the third
+// argument is a reference to a constant there, not a literal, not a
+// variable, not a constant from somewhere else. This is the shape the
+// literal check above also insists on, and it catches a code that arrives
+// through a variable: a string held in a local, passed to util.Error.
+//
+// Second, that the constant it names is one internal/apierr actually
+// defines. That part cannot fail on a constant that does not exist -- the
+// compiler catches that first -- but it is asserted here so the guarantee
+// is made by something in the module rather than by the compiler alone.
+//
+// The two directions together mean there is exactly one way to write an
+// error code, and it is a reference into the table.
+func TestEveryErrorCodeIsAnApierrConstant(t *testing.T) {
 	defined := map[string]bool{}
 
 	for _, file := range ParseDir(t, moduleRoot) {
@@ -157,7 +165,9 @@ func TestEveryNamedErrorCodeIsDefined(t *testing.T) {
 		t.Fatal("no constants found in internal/apierr/apierr.go; the check is broken")
 	}
 
+	var notNamed []string
 	var missing []string
+
 	for _, file := range ParseDir(t, moduleRoot) {
 		if strings.Contains(file.Path, "/internal/apierr/") || strings.Contains(file.Path, "/scripts/") {
 			continue
@@ -180,10 +190,12 @@ func TestEveryNamedErrorCodeIsDefined(t *testing.T) {
 			}
 			argument, ok := call.Args[2].(*ast.SelectorExpr)
 			if !ok {
+				notNamed = append(notNamed, file.PositionOf(call.Args[2].Pos())+": the error code is not a reference to a constant")
 				return true
 			}
 			packageName, ok := argument.X.(*ast.Ident)
 			if !ok || packageName.Name != "apierr" {
+				notNamed = append(notNamed, file.PositionOf(argument.Pos())+": the error code is not an apierr constant")
 				return true
 			}
 			if !defined[argument.Sel.Name] {
@@ -193,6 +205,13 @@ func TestEveryNamedErrorCodeIsDefined(t *testing.T) {
 		})
 	}
 
+	if len(notNamed) > 0 {
+		sort.Strings(notNamed)
+		t.Fatalf("these error codes are not named through internal/apierr:\n  %s\n"+
+			"An error code is a reference to a constant in internal/apierr, so the table and the "+
+			"code that reaches the client cannot disagree. Name the code, do not pass it in.",
+			strings.Join(notNamed, "\n  "))
+	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		t.Fatalf("these error codes are named but not defined in internal/apierr:\n  %s\n"+
