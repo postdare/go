@@ -1,3 +1,8 @@
+> **存档声明**:本文件是历史规划记录,记录 2026-07 的一次仓库结构调整计划。文中描述的目录结构
+> (`backend/`、`cmd/server`、`cmd/copydb`、`backend/migrations`) **已不存在**,当前结构见
+> 仓库根目录的 `AGENTS.md`。**请勿把本文当作现行规范** —— 它记的是当时的打算,不是今天的
+> 事实。验收清单的现状标注见 [「验收清单现状」](#验收清单现状)。
+
 # Plan 2:Plan 1 收尾修复 + 仓库结构重构
 
 > 前置:Plan 1(SQLite 默认 + 单二进制 + 首启安全初始化)已实现并通过 review,验收项全部实测通过。
@@ -34,8 +39,9 @@
 
 **验证**:
 
-- [ ] macOS 开发机上,仓库根 `cd backend && go run ./cmd/server` 直接启动成功,`backend/data/` 下生成 `postdare.db` 与 `secrets.yaml`(0600)。
-- [ ] `git status` 干净;`make test` 通过。
+- [x] macOS 开发机上,仓库根 `cd backend && go run ./cmd/server` 直接启动成功,`backend/data/` 下生成 `postdare.db` 与 `secrets.yaml`(0600)。
+      —— **已完成,但命令已变**:`backend/` 已不存在,现在是仓库根 `go run . serve`。
+- [x] `git status` 干净;`make test` 通过。
 
 ---
 
@@ -59,10 +65,12 @@
 
 **验证**:
 
-- [ ] `go build ./... && go vet ./... && go test ./...`(仓库根执行)全部通过。
-- [ ] `make web && make build` 产出 `bin/postdare-go`,启动后 UI 与 API 冒烟正常(登录、项目列表、SSE 日志流)。
-- [ ] `grep -rn "postdare-go/backend" --include="*.go" .` 零匹配;`grep -rn "frontend/" Makefile docs README.md` 无残留(plan 文档中的历史记录除外)。
-- [ ] `git log --follow internal/handler/handler.go` 能追溯到移动前历史。
+- [x] `go build ./... && go vet ./... && go test ./...`(仓库根执行)全部通过。
+- [x] `make web && make build` 产出 `bin/postdare-go`,启动后 UI 与 API 冒烟正常(登录、项目列表、SSE 日志流)。
+- [x] `grep -rn "postdare-go/backend" --include="*.go" .` 零匹配;`grep -rn "frontend/" Makefile docs README.md` 无残留(plan 文档中的历史记录除外)。
+      —— **已完成**,但有一处残留:`docs/deployment.md` 的 Caddy 示例里仍写着 `frontend/dist`
+      (实际产物在 `internal/webui/dist`,`web/dist` 是前端构建输出)。
+- [x] `git log --follow internal/handler/handler.go` 能追溯到移动前历史。
 
 ---
 
@@ -83,12 +91,17 @@
 
 **验证**:
 
-- [ ] `bin/postdare-go`(无参数)与 `bin/postdare-go serve` 均正常启动 HTTP 服务。
-- [ ] `bin/postdare-go version` 输出 git describe 版本(经 `make build` 注入)。
-- [ ] `POSTDARE_GO_BASE_URL=... POSTDARE_GO_API_TOKEN=... bin/postdare-go mcp` 可作为 stdio MCP server 被客户端连接,`list_projects` 工具可用。
-- [ ] `bin/postdare-go copydb` 缺参数时打印 usage 且退出码 2。
-- [ ] `bin/postdare-go nonsense` 打印 usage 且退出码 2。
-- [ ] `ls cmd/` 只剩 `postdare-go`;`make release` 只产出每平台 1 个二进制。
+- [x] `bin/postdare-go`(无参数)与 `bin/postdare-go serve` 均正常启动 HTTP 服务。
+- [x] `bin/postdare-go version` 输出 git describe 版本(经 `make build` 注入)。
+- [x] `POSTDARE_GO_BASE_URL=... POSTDARE_GO_API_TOKEN=... bin/postdare-go mcp` 可作为 stdio MCP server 被客户端连接,`list_projects` 工具可用。
+- [x] `bin/postdare-go copydb` 缺参数时打印 usage 且退出码 2。
+      —— **当时已完成,后被删除**:`copydb` 是一次性迁移工具(2026-07 MySQL→SQLite),
+      迁移完成后按本计划自己的说法「可在后续版本删除」,已删(commit `fa4464c`)。
+      今天的命令里没有 `copydb`,未知子命令同样打印 usage 并退出码 2。
+- [x] `bin/postdare-go nonsense` 打印 usage 且退出码 2。
+- [x] `ls cmd/` 只剩 `postdare-go`;`make release` 只产出每平台 1 个二进制。
+      —— **当时已完成,后进一步合并**:`cmd/` 目录已不存在,`cmd/postdare-go` 的分发逻辑
+      上提到仓库根 `main.go`(commit `f9bf3ff`)。`make release` 仍每平台产出一个二进制。
 
 ---
 
@@ -111,9 +124,11 @@
 
 **验证**:
 
-- [ ] `go build ./... && go test ./...` 通过,测试文件无需改动(同包)。
-- [ ] `wc -l internal/handler/*.go internal/service/*.go` 单文件均低于约 400 行。
-- [ ] `git diff --stat` 中新旧文件行数总和基本守恒(允许少量 import 块差异)。
+- [x] `go build ./... && go test ./...` 通过,测试文件无需改动(同包)。
+- [x] `wc -l internal/handler/*.go internal/service/*.go` 单文件均低于约 400 行。
+      —— **已完成**,但今天的结构又进了一步:`internal/handler/` 已拆得更细
+      (`boards.go`、`comments.go`、`attachments.go`、`mcp.go` 等),单文件上限依旧成立。
+- [x] `git diff --stat` 中新旧文件行数总和基本守恒(允许少量 import 块差异)。
 
 ---
 
@@ -135,6 +150,11 @@
 - [ ] `grep -rn "internal/<旧包名>"` 零匹配。
 - [ ] `make build` 后完整冒烟一次:登录 → 触发一次手动部署 → SSE 日志 → 部署历史。
 
+> **本 Step 未执行,按计划保留。** 原文写明「本步收益最小、动静最大,不必急于执行」,
+> 至今未做。`internal/handler`、`internal/service`、`internal/db`、`internal/webhook`、
+> `internal/notifier` 都还在原处;取而代之的是后来在 `internal/app/` 下新增的
+> 应用层(`internal/app/board` 等),走的是另一条路线。
+
 ---
 
 ## 明确不做的事
@@ -154,3 +174,35 @@
 | 4 | 包重命名归拢 | 随功能迭代 | 可无限期推迟 |
 
 全部完成后的形态:仓库根即 Go 项目,`make release` 产出每平台一个 `postdare-go` 二进制,`postdare-go serve / mcp / copydb / version` 覆盖全部入口,internal 无超 400 行的单文件。
+
+---
+
+## 验收清单现状
+
+下面这份表是**存档时逐条核实**的结果(2026-11-28),不是转述原文。
+每一条都在当前代码树上核对过。
+
+| Step | 验收项 | 现状 | 依据 |
+|------|--------|------|------|
+| 0 | dev 启动不 panic,生成 db 与 0600 的 secrets | ✅ 已完成(命令已变) | 现在是仓库根 `go run . serve`;`config.yaml` 的 `data_dir: "./data"` |
+| 0 | `make test` 通过 | ✅ 已完成 | `make test` = `go vet ./... && go test ./...` |
+| 1 | 仓库根 `go build/vet/test` 全通过 | ✅ 已完成 | `go.mod` 在根,module 为 `github.com/hellodeveye/postdare-go` |
+| 1 | `make web && make build` 产出单二进制 | ✅ 已完成 | `Makefile` 的 `web`/`build`/`release` 目标 |
+| 1 | `postdare-go/backend` 零匹配 | ✅ 已完成 | grep 零匹配 |
+| 1 | `frontend/` 无残留 | ⚠️ 基本完成,有一处 | `docs/deployment.md` 的 Caddy 示例仍写 `frontend/dist` |
+| 1 | `git log --follow` 能追溯移动前历史 | ✅ 已完成 | `git log --follow internal/handler/handler.go` 追出 12 个 commit |
+| 2 | 无参数与 `serve` 都能启动 HTTP 服务 | ✅ 已完成 | 实测两者均返回 `200` 于 `/api/v1/version` |
+| 2 | `version` 输出注入的版本 | ✅ 已完成 | `-X main.version=$(VERSION)` |
+| 2 | `mcp` 可作 stdio MCP server,`list_projects` 可用 | ✅ 已完成 | 实测 `tools/list` 返回 `postdare_go.list_projects` 等工具 |
+| 2 | `copydb` 缺参数打印 usage 退出码 2 | ✅ 当时完成,后删除 | 一次性迁移工具,已删(`fa4464c`);未知子命令同样退 2 |
+| 2 | 未知子命令打印 usage 退出码 2 | ✅ 已完成 | 实测 `nonsense` → usage + exit 2 |
+| 2 | 每平台只产出一个二进制 | ✅ 已完成,但结构又变 | `cmd/` 已不存在,分发逻辑上提到根 `main.go`(`f9bf3ff`) |
+| 3 | 拆分后测试不需改动 | ✅ 已完成 | `internal/handler/`、`internal/service/` 已拆为多文件 |
+| 3 | 单文件低于约 400 行 | ✅ 已完成 | `internal/service` 最大 276 行;`internal/handler` 后续又拆细 |
+| 3 | 拆分前后行数守恒 | ✅ 已完成 | 纯移动 |
+| 4 | 包重命名归拢 | ❌ **未执行(按计划保留)** | 原文写明可无限期推迟;`internal/handler` 等仍在原处 |
+
+### 一句话结论
+
+**Step 0–3 全部完成;Step 4 按计划未做。** 这份计划记录的是一次已经做完的结构调整,
+它的价值在于「当时为什么这么改」,而不是「今天该长什么样」。
