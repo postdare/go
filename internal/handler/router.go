@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
+	appwebhook "github.com/hellodeveye/postdare-go/internal/app/webhook"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
@@ -21,7 +22,10 @@ type Handler struct {
 	Service *service.Service
 	// Board is the application layer for the board, issue and comment domain:
 	// the business rules and the queries, with no HTTP in them.
-	Board      *board.BoardService
+	Board *board.BoardService
+	// Webhooks is the application layer for the webhook event domain: the
+	// rules that decide what an inbound push means, with no HTTP in them.
+	Webhooks   *appwebhook.WebhookService
 	Hub        *sse.Hub
 	AppVersion string
 }
@@ -37,6 +41,7 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		Config:     cfg,
 		Service:    svc,
 		Board:      board.New(database, hub, svc.Logger, svc),
+		Webhooks:   appwebhook.New(database, svc.Logger, svc),
 		Hub:        hub,
 		AppVersion: appVersion,
 	}
