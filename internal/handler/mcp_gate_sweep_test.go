@@ -17,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -505,7 +506,7 @@ func TestMCPTokenCannotWriteAnySecuredEndpointWhileMutationsAreDisabled(t *testi
 			t.Errorf("%s: got %d %s, want 403", key, recorder.Code, recorder.Body.String())
 			continue
 		}
-		if !strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+		if !strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) {
 			t.Errorf("%s: 403 without MCP_MUTATION_DISABLED: %s", key, recorder.Body.String())
 		}
 	}
@@ -545,7 +546,7 @@ func TestMCPWriteNeedsConfirmationWhenMutationsAreEnabled(t *testing.T) {
 			t.Errorf("%s: got %d %s, want 422", key, recorder.Code, recorder.Body.String())
 			continue
 		}
-		if !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+		if !strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 			t.Errorf("%s: 422 without CONFIRM_REQUIRED: %s", key, recorder.Body.String())
 		}
 	}
@@ -585,10 +586,10 @@ func TestMCPWriteIsLetThroughWithConfirmation(t *testing.T) {
 		}
 		recorder := callSweep(t, fixture, route.method, fixture.concretePath(route.path), body, true)
 		bodyText := recorder.Body.String()
-		if strings.Contains(bodyText, "MCP_MUTATION_DISABLED") {
+		if strings.Contains(bodyText, apierr.MCP_MUTATION_DISABLED) {
 			t.Errorf("%s: the gate refused a confirmed call: %s", key, bodyText)
 		}
-		if strings.Contains(bodyText, "CONFIRM_REQUIRED") {
+		if strings.Contains(bodyText, apierr.CONFIRM_REQUIRED) {
 			t.Errorf("%s: the gate asked for confirmation it was given: %s", key, bodyText)
 		}
 	}
@@ -662,7 +663,7 @@ func TestTheExemptAuthRoutesAnswerAsTheyDidBeforeTheGate(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("logout: got %d %s, want 200", recorder.Code, recorder.Body.String())
 	}
-	if strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+	if strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) {
 		t.Fatalf("logout: the gate refused a call with no side effect: %s", recorder.Body.String())
 	}
 
@@ -671,10 +672,10 @@ func TestTheExemptAuthRoutesAnswerAsTheyDidBeforeTheGate(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("password: got %d %s, want 401", recorder.Code, recorder.Body.String())
 	}
-	if !strings.Contains(recorder.Body.String(), "UNAUTHORIZED") {
+	if !strings.Contains(recorder.Body.String(), apierr.UNAUTHORIZED) {
 		t.Fatalf("password: 401 without UNAUTHORIZED: %s", recorder.Body.String())
 	}
-	if strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+	if strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) {
 		t.Fatalf("password: the gate refused a route that answers 401 anyway: %s", recorder.Body.String())
 	}
 }
@@ -710,7 +711,7 @@ func TestMCPAttachmentUploadNeedsConfirmationAndStoresNothingWhenRefused(t *test
 	body := sweepBodies(t, fixture)["POST /api/v1/attachments"]
 
 	recorder := callSweep(t, fixture, http.MethodPost, "/api/v1/attachments", body, false)
-	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") {
+	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) {
 		t.Fatalf("upload: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	var count int64
@@ -723,7 +724,7 @@ func TestMCPAttachmentUploadNeedsConfirmationAndStoresNothingWhenRefused(t *test
 
 	fixture = setupMCPGateFixture(t, true)
 	recorder = callSweep(t, fixture, http.MethodPost, "/api/v1/attachments", body, false)
-	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+	if recorder.Code != http.StatusUnprocessableEntity || !strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 		t.Fatalf("unconfirmed upload: got %d %s", recorder.Code, recorder.Body.String())
 	}
 	recorder = callSweep(t, fixture, http.MethodPost, "/api/v1/attachments", body, true)
@@ -767,8 +768,8 @@ func TestJWTUserIsNotAffectedByTheMCPMutationGate(t *testing.T) {
 		request.Header.Set("Authorization", "Bearer "+session.Data.Token)
 		recorder := httptest.NewRecorder()
 		fixture.router.ServeHTTP(recorder, request)
-		if strings.Contains(recorder.Body.String(), "MCP_MUTATION_DISABLED") ||
-			strings.Contains(recorder.Body.String(), "CONFIRM_REQUIRED") {
+		if strings.Contains(recorder.Body.String(), apierr.MCP_MUTATION_DISABLED) ||
+			strings.Contains(recorder.Body.String(), apierr.CONFIRM_REQUIRED) {
 			t.Errorf("%s %s: the gate answered a signed-in user: %s", route.method, route.path, recorder.Body.String())
 		}
 	}

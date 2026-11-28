@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
 	"gorm.io/gorm/clause"
@@ -29,7 +30,7 @@ func (h *Handler) GetSettings(c *gin.Context) {
 func (h *Handler) PatchSettings(c *gin.Context) {
 	var payload map[string]string
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_SETTINGS", "Invalid settings payload", err.Error())
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_SETTINGS, "Invalid settings payload", err.Error())
 		return
 	}
 	for key, value := range payload {
@@ -38,12 +39,12 @@ func (h *Handler) PatchSettings(c *gin.Context) {
 			strings.HasPrefix(lowerKey, "server.") || strings.HasPrefix(lowerKey, "database.") ||
 			strings.HasPrefix(lowerKey, "jwt.") || strings.HasPrefix(lowerKey, "deploy.") ||
 			strings.HasPrefix(lowerKey, "app_log.") || strings.HasPrefix(lowerKey, "mcp.") {
-			util.Error(c, http.StatusUnprocessableEntity, "SETTING_READ_ONLY", "Runtime and secret settings are managed in config.yaml", gin.H{"key": key})
+			util.Error(c, http.StatusUnprocessableEntity, apierr.SETTING_READ_ONLY, "Runtime and secret settings are managed in config.yaml", gin.H{"key": key})
 			return
 		}
 		setting := model.Setting{Key: key, Value: value}
 		if err := h.DB.Where("`key` = ?", key).Assign(setting).FirstOrCreate(&setting).Error; err != nil {
-			util.Error(c, http.StatusInternalServerError, "SETTING_UPDATE_FAILED", "Failed to update setting", err.Error())
+			util.Error(c, http.StatusInternalServerError, apierr.SETTING_UPDATE_FAILED, "Failed to update setting", err.Error())
 			return
 		}
 	}

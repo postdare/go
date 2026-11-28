@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -29,7 +30,7 @@ func (h *Handler) GetDeployTaskLogs(c *gin.Context) {
 	lines := util.ParseLines(c.Query("lines"), h.Config.AppLog.MaxTailLines, h.Config.AppLog.MaxAllowedLines)
 	logText, err := tailFileInDir(task.LogFile, lines, h.Config.Deploy.LogDir)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "LOG_NOT_FOUND", "Deploy log not found", err.Error())
+		util.Error(c, http.StatusNotFound, apierr.LOG_NOT_FOUND, "Deploy log not found", err.Error())
 		return
 	}
 	util.OK(c, gin.H{"task_id": task.ID, "lines": lines, "log": logText})
@@ -68,13 +69,13 @@ func (h *Handler) GetProjectAppLogs(c *gin.Context) {
 		return
 	}
 	if project.AppLogPath == "" {
-		util.Error(c, http.StatusUnprocessableEntity, "APP_LOG_NOT_CONFIGURED", "Project app_log_path is empty", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.APP_LOG_NOT_CONFIGURED, "Project app_log_path is empty", nil)
 		return
 	}
 	lines := util.ParseLines(c.Query("lines"), h.Config.AppLog.MaxTailLines, h.Config.AppLog.MaxAllowedLines)
 	logText, err := tailProjectAppLog(project, lines)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "APP_LOG_NOT_FOUND", "Application log not found", err.Error())
+		util.Error(c, http.StatusNotFound, apierr.APP_LOG_NOT_FOUND, "Application log not found", err.Error())
 		return
 	}
 	util.OK(c, gin.H{"project_id": project.ID, "lines": lines, "log": logText})
@@ -86,16 +87,16 @@ func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
 		return
 	}
 	if project.AppLogPath == "" {
-		util.Error(c, http.StatusUnprocessableEntity, "APP_LOG_NOT_CONFIGURED", "Project app_log_path is empty", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.APP_LOG_NOT_CONFIGURED, "Project app_log_path is empty", nil)
 		return
 	}
 	appLogPath, err := safeProjectAppLogPath(project)
 	if err != nil {
-		util.Error(c, http.StatusUnprocessableEntity, "INVALID_APP_LOG_PATH", err.Error(), nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.INVALID_APP_LOG_PATH, err.Error(), nil)
 		return
 	}
 	if _, err := os.Stat(appLogPath); err != nil {
-		util.Error(c, http.StatusNotFound, "APP_LOG_NOT_FOUND", "Application log not found", err.Error())
+		util.Error(c, http.StatusNotFound, apierr.APP_LOG_NOT_FOUND, "Application log not found", err.Error())
 		return
 	}
 	c.Header("Content-Type", "text/event-stream")
@@ -106,11 +107,11 @@ func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
 	cmd := exec.CommandContext(ctx, "tail", "-n", "100", "-F", appLogPath)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "APP_LOG_STREAM_FAILED", "Failed to stream application log", err.Error())
+		util.Error(c, http.StatusInternalServerError, apierr.APP_LOG_STREAM_FAILED, "Failed to stream application log", err.Error())
 		return
 	}
 	if err := cmd.Start(); err != nil {
-		util.Error(c, http.StatusInternalServerError, "APP_LOG_STREAM_FAILED", "Failed to stream application log", err.Error())
+		util.Error(c, http.StatusInternalServerError, apierr.APP_LOG_STREAM_FAILED, "Failed to stream application log", err.Error())
 		return
 	}
 	scanner := bufio.NewScanner(stdout)

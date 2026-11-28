@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -89,7 +90,7 @@ func TestUploadAttachmentRejectsOversizedFile(t *testing.T) {
 	if res.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("expected 413, got %d: %s", res.Code, res.Body.String())
 	}
-	if code := attachmentErrorCode(t, res); code != "ATTACHMENT_TOO_LARGE" {
+	if code := attachmentErrorCode(t, res); code != apierr.ATTACHMENT_TOO_LARGE {
 		t.Fatalf("expected ATTACHMENT_TOO_LARGE, got %q", code)
 	}
 }
@@ -100,7 +101,7 @@ func TestUploadAttachmentRejectsUnsupportedType(t *testing.T) {
 	if res.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("expected 415, got %d: %s", res.Code, res.Body.String())
 	}
-	if code := attachmentErrorCode(t, res); code != "ATTACHMENT_TYPE_UNSUPPORTED" {
+	if code := attachmentErrorCode(t, res); code != apierr.ATTACHMENT_TYPE_UNSUPPORTED {
 		t.Fatalf("expected ATTACHMENT_TYPE_UNSUPPORTED, got %q", code)
 	}
 }
@@ -111,7 +112,7 @@ func TestUploadAttachmentRejectsEmptyFile(t *testing.T) {
 	if res.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422, got %d: %s", res.Code, res.Body.String())
 	}
-	if code := attachmentErrorCode(t, res); code != "ATTACHMENT_EMPTY" {
+	if code := attachmentErrorCode(t, res); code != apierr.ATTACHMENT_EMPTY {
 		t.Fatalf("expected ATTACHMENT_EMPTY, got %q", code)
 	}
 }
@@ -129,10 +130,10 @@ func TestUploadAttachmentReportsStorageFailureAsServerError(t *testing.T) {
 		t.Fatalf("expected 500, got %d: %s", res.Code, res.Body.String())
 	}
 	code := attachmentErrorCode(t, res)
-	if code == "ATTACHMENT_TOO_LARGE" {
+	if code == apierr.ATTACHMENT_TOO_LARGE {
 		t.Fatalf("a storage failure was reported as an oversized file: %q", code)
 	}
-	if code != "ATTACHMENT_UPLOAD_FAILED" {
+	if code != apierr.ATTACHMENT_UPLOAD_FAILED {
 		t.Fatalf("expected ATTACHMENT_UPLOAD_FAILED, got %q", code)
 	}
 }

@@ -166,7 +166,17 @@ func usedErrorCodes(t *testing.T) map[string]bool {
 }
 
 // collectErrorCodes walks a directory tree and records the third argument of
-// every util.Error call, when it is a string literal.
+// every util.Error call.
+//
+// The third argument is an apierr constant reference rather than a string
+// literal: internal/apierr is the single source of the codes, so a handler
+// names the code it means and the constant carries the value. The value is
+// read back from the apierr package, so what is recorded here is the code a
+// client is answered with.
+//
+// A string literal is still accepted, so a code that bypassed the table is
+// still checked against it -- the guardrail must not go quiet exactly when
+// something has drifted.
 func collectErrorCodes(t *testing.T, dir string, used map[string]bool) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -213,18 +223,81 @@ func collectErrorCodes(t *testing.T, dir string, used map[string]bool) {
 			if len(call.Args) < 3 {
 				return true
 			}
-			lit, ok := call.Args[2].(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
-			}
-			code, err := strconv.Unquote(lit.Value)
-			if err != nil {
+			code, ok := errorCodeValue(call.Args[2])
+			if !ok {
 				return true
 			}
 			used[code] = true
 			return true
 		})
 	}
+}
+
+// errorCodeValue reads the code a util.Error call answers with.
+//
+// It handles both forms the third argument can take: a string literal, and
+// an apierr constant reference. For the reference the value is read from the
+// apierr package, so the recorded code is the string the client sees.
+func errorCodeValue(expr ast.Expr) (string, bool) {
+	switch arg := expr.(type) {
+	case *ast.BasicLit:
+		if arg.Kind != token.STRING {
+			return "", false
+		}
+		code, err := strconv.Unquote(arg.Value)
+		if err != nil {
+			return "", false
+		}
+		return code, true
+	case *ast.SelectorExpr:
+		pkg, ok := arg.X.(*ast.Ident)
+		if !ok || pkg.Name != "apierr" {
+			return "", false
+		}
+		return apierrConstantValue(arg.Sel.Name), true
+	}
+	return "", false
+}
+
+// apierrConstantValue reads the value of a constant in internal/apierr.
+//
+// The constants are self-named (a test in internal/apierr says so), so the
+// value of a constant is its name. The value is read from the source
+// anyway, so this stays correct if that rule ever changes.
+func apierrConstantValue(name string) string {
+	source, err := os.ReadFile(filepath.Join("..", "apierr", "apierr.go"))
+	if err != nil {
+		return name
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "apierr.go", source, 0)
+	if err != nil {
+		return name
+	}
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok || len(value.Names) != 1 || len(value.Values) != 1 {
+				continue
+			}
+			if value.Names[0].Name != name {
+				continue
+			}
+			lit, ok := value.Values[0].(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return name
+			}
+			text, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return name
+			}
+			return text
+		}
+	}
+	return name
 }
 
 // The apierr table is the list of codes the server can answer with. It has

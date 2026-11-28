@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
@@ -20,7 +21,7 @@ func (h *Handler) ListIssueComments(c *gin.Context) {
 	}
 	comments, err := h.Board.ListIssueComments(c.Request.Context(), issue.ID)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "COMMENT_LIST_FAILED", "Failed to list comments", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.COMMENT_LIST_FAILED, "Failed to list comments", nil)
 		return
 	}
 	util.OK(c, h.Board.CommentResponses(c.Request.Context(), comments))
@@ -37,7 +38,7 @@ func (h *Handler) CreateIssueComment(c *gin.Context) {
 		Body string `json:"body"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid comment payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid comment payload", nil)
 		return
 	}
 	comment, err := h.Board.CreateIssueComment(c.Request.Context(), issue.ID, currentUserID(c), payload.Body)
@@ -61,7 +62,7 @@ func (h *Handler) UpdateIssueComment(c *gin.Context) {
 		Body string `json:"body"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid comment payload", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PAYLOAD, "Invalid comment payload", nil)
 		return
 	}
 	updated, err := h.Board.UpdateIssueComment(c.Request.Context(), comment.ID, payload.Body)
@@ -95,7 +96,7 @@ func (h *Handler) loadComment(c *gin.Context) (model.IssueComment, bool) {
 	}
 	comment, err := h.Board.LoadIssueComment(c.Request.Context(), id)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.COMMENT_NOT_FOUND, "Comment not found", nil)
 		return model.IssueComment{}, false
 	}
 	return *comment, true
@@ -113,21 +114,21 @@ func (h *Handler) mayWriteComment(c *gin.Context, comment model.IssueComment) bo
 	if userID != nil && comment.AuthorID != nil && *userID == *comment.AuthorID {
 		return true
 	}
-	util.Error(c, http.StatusForbidden, "COMMENT_FORBIDDEN", "Only the author can change this comment", nil)
+	util.Error(c, http.StatusForbidden, apierr.COMMENT_FORBIDDEN, "Only the author can change this comment", nil)
 	return false
 }
 
 func (h *Handler) commentError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, board.ErrIssueNotFound):
-		util.Error(c, http.StatusNotFound, "ISSUE_NOT_FOUND", "Issue not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.ISSUE_NOT_FOUND, "Issue not found", nil)
 	case errors.Is(err, board.ErrCommentNotFound):
-		util.Error(c, http.StatusNotFound, "COMMENT_NOT_FOUND", "Comment not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.COMMENT_NOT_FOUND, "Comment not found", nil)
 	case errors.Is(err, board.ErrCommentEmpty):
-		util.Error(c, http.StatusUnprocessableEntity, "COMMENT_BODY_REQUIRED", "Comment body is required", nil)
+		util.Error(c, http.StatusUnprocessableEntity, apierr.COMMENT_BODY_REQUIRED, "Comment body is required", nil)
 	case errors.Is(err, board.ErrCommentTooLong):
-		util.Error(c, http.StatusUnprocessableEntity, "COMMENT_TOO_LONG", "Comment is too long", gin.H{"max_length": model.MaxIssueCommentLength})
+		util.Error(c, http.StatusUnprocessableEntity, apierr.COMMENT_TOO_LONG, "Comment is too long", gin.H{"max_length": model.MaxIssueCommentLength})
 	default:
-		util.Error(c, http.StatusInternalServerError, "COMMENT_WRITE_FAILED", "Failed to write comment", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.COMMENT_WRITE_FAILED, "Failed to write comment", nil)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/db"
 	"github.com/hellodeveye/postdare-go/internal/handler"
@@ -126,16 +127,16 @@ func registerWebUI(router *gin.Engine) {
 	if err != nil {
 		router.NoRoute(func(c *gin.Context) {
 			if isAPIPath(c.Request.URL.Path) {
-				util.Error(c, http.StatusNotFound, "NOT_FOUND", "API endpoint not found", nil)
+				util.Error(c, http.StatusNotFound, apierr.NOT_FOUND, "API endpoint not found", nil)
 				return
 			}
-			util.Error(c, http.StatusInternalServerError, "WEB_UI_UNAVAILABLE", "Embedded web UI is unavailable", err.Error())
+			util.Error(c, http.StatusInternalServerError, apierr.WEB_UI_UNAVAILABLE, "Embedded web UI is unavailable", err.Error())
 		})
 		return
 	}
 	router.NoRoute(func(c *gin.Context) {
 		if isAPIPath(c.Request.URL.Path) {
-			util.Error(c, http.StatusNotFound, "NOT_FOUND", "API endpoint not found", nil)
+			util.Error(c, http.StatusNotFound, apierr.NOT_FOUND, "API endpoint not found", nil)
 			return
 		}
 		requestPath := strings.TrimPrefix(path.Clean("/"+c.Request.URL.Path), "/")
@@ -178,12 +179,12 @@ func setWebUICacheHeaders(c *gin.Context, requestPath string) {
 func serveWebUIFile(c *gin.Context, fsys fs.FS, name string) {
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "WEB_UI_FILE_NOT_FOUND", "Embedded web UI file not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.WEB_UI_FILE_NOT_FOUND, "Embedded web UI file not found", nil)
 		return
 	}
 	info, err := fs.Stat(fsys, name)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "WEB_UI_FILE_NOT_FOUND", "Embedded web UI file not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.WEB_UI_FILE_NOT_FOUND, "Embedded web UI file not found", nil)
 		return
 	}
 	contentType := mime.TypeByExtension(path.Ext(name))

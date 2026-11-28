@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -20,7 +21,7 @@ func (h *Handler) UploadAttachment(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.MaxAttachmentBytes+1024)
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		util.Error(c, http.StatusBadRequest, "ATTACHMENT_MISSING", "An image file is required", nil)
+		util.Error(c, http.StatusBadRequest, apierr.ATTACHMENT_MISSING, "An image file is required", nil)
 		return
 	}
 	defer file.Close()
@@ -33,17 +34,17 @@ func (h *Handler) UploadAttachment(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrAttachmentTooLarge):
-			util.Error(c, http.StatusRequestEntityTooLarge, "ATTACHMENT_TOO_LARGE", err.Error(), nil)
+			util.Error(c, http.StatusRequestEntityTooLarge, apierr.ATTACHMENT_TOO_LARGE, err.Error(), nil)
 		case errors.Is(err, service.ErrAttachmentType):
-			util.Error(c, http.StatusUnsupportedMediaType, "ATTACHMENT_TYPE_UNSUPPORTED", err.Error(), nil)
+			util.Error(c, http.StatusUnsupportedMediaType, apierr.ATTACHMENT_TYPE_UNSUPPORTED, err.Error(), nil)
 		case errors.Is(err, service.ErrAttachmentEmpty):
-			util.Error(c, http.StatusUnprocessableEntity, "ATTACHMENT_EMPTY", "The uploaded file is empty", nil)
+			util.Error(c, http.StatusUnprocessableEntity, apierr.ATTACHMENT_EMPTY, "The uploaded file is empty", nil)
 		default:
 			// Everything left is the server's own failure -- a disk that will not
 			// take the bytes, a database that will not take the row. Telling the
 			// user their image is too large would send them off to shrink a
 			// picture that was never the problem.
-			util.Error(c, http.StatusInternalServerError, "ATTACHMENT_UPLOAD_FAILED", "Failed to store the uploaded file", nil)
+			util.Error(c, http.StatusInternalServerError, apierr.ATTACHMENT_UPLOAD_FAILED, "Failed to store the uploaded file", nil)
 		}
 		return
 	}
@@ -68,7 +69,7 @@ func (h *Handler) GetAttachment(c *gin.Context) {
 	}
 	attachment, data, err := h.Service.OpenAttachment(c.Request.Context(), id)
 	if err != nil {
-		util.Error(c, http.StatusNotFound, "ATTACHMENT_NOT_FOUND", "Attachment not found", nil)
+		util.Error(c, http.StatusNotFound, apierr.ATTACHMENT_NOT_FOUND, "Attachment not found", nil)
 		return
 	}
 	c.Header("X-Content-Type-Options", "nosniff")

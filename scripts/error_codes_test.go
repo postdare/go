@@ -211,7 +211,16 @@ func handlerErrorStatuses(t *testing.T) map[string]string {
 }
 
 // collectHandlerErrorStatuses walks the module and records the status of
-// every util.Error call whose code is a string literal.
+// every util.Error call whose code is an apierr constant reference.
+//
+// The code is a reference, not a literal: internal/apierr is the single
+// source of the codes, so a handler names the code it means and the
+// constant carries the value. The value is read back from the apierr
+// package, so what is recorded is the code a client is answered with.
+//
+// A code written as a plain string literal is reported as an error by
+// TestErrorCodesAreReferencesNotLiterals, so a stray literal cannot end up
+// in this table's shadow and be checked against the wrong status.
 func collectHandlerErrorStatuses(t *testing.T, dir string, statuses map[string]map[int]bool) {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -262,12 +271,8 @@ func collectHandlerErrorStatuses(t *testing.T, dir string, statuses map[string]m
 			if !ok {
 				return true
 			}
-			lit, ok := call.Args[2].(*ast.BasicLit)
-			if !ok || lit.Kind != token.STRING {
-				return true
-			}
-			code, err := strconv.Unquote(lit.Value)
-			if err != nil {
+			code, ok := apierrCodeValue(call.Args[2])
+			if !ok {
 				return true
 			}
 			if statuses[code] == nil {
@@ -276,6 +281,182 @@ func collectHandlerErrorStatuses(t *testing.T, dir string, statuses map[string]m
 			statuses[code][status] = true
 			return true
 		})
+	}
+}
+
+// apierrCodeValue reads the code a util.Error call answers with.
+//
+// The third argument is an apierr constant reference; the value is read
+// from the apierr package, so the code recorded here is the string the
+// client is answered with.
+func apierrCodeValue(expr ast.Expr) (string, bool) {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "apierr" {
+		return "", false
+	}
+	name := sel.Sel.Name
+	value, ok := apierrValues[name]
+	if !ok {
+		return "", false
+	}
+	return value, true
+}
+
+// apierrValues maps every constant name in internal/apierr to its value.
+//
+// It is read from the package's own source rather than hard-coded here, so
+// the table and the constants cannot disagree.
+var apierrValues = readApierrValues()
+
+// readApierrValues parses internal/apierr/apierr.go for its constants.
+func readApierrValues() map[string]string {
+	source, err := os.ReadFile(filepath.Join("..", "internal", "apierr", "apierr.go"))
+	if err != nil {
+		// The value is used at test time, not at init time, so a failure here
+		// is reported by the tests that need it rather than by a panic.
+		return map[string]string{}
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "apierr.go", source, 0)
+	if err != nil {
+		return map[string]string{}
+	}
+	values := map[string]string{}
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok || len(value.Names) != 1 || len(value.Values) != 1 {
+				continue
+			}
+			lit, ok := value.Values[0].(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				continue
+			}
+			text, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				continue
+			}
+			values[value.Names[0].Name] = text
+		}
+	}
+	return values
+}
+
+// TestErrorCodesAreReferencesNotLiterals asserts that every error code the
+// server answers with is named through the apierr table.
+//
+// A code written as a string literal is a code with a second source: the
+// table in internal/apierr says one thing and the handler says another, and
+// nothing notices until a client is answered with a code nobody looked up.
+// This is what makes the table the single source rather than a list that
+// happens to agree with the handlers today.
+//
+// It also asserts the other direction: every apierr constant is actually
+// used somewhere. A constant nobody references is a code the table promises
+// the server can answer with but does not, and the generator would fail on
+// it -- so it is caught here, at the source, with a message that says which
+// constant is dead.
+func TestErrorCodesAreReferencesNotLiterals(t *testing.T) {
+	used := map[string]bool{}
+	literals := []string{}
+	referenced := map[string]bool{}
+
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read %s: %v", dir, err)
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			path := filepath.Join(dir, name)
+			if entry.IsDir() {
+				if name == "apierr" || name == "web" || name == "node_modules" || strings.HasPrefix(name, ".") {
+					continue
+				}
+				walk(path)
+				continue
+			}
+			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			source, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("read %s: %v", path, err)
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, source, 0)
+			if err != nil {
+				t.Fatalf("parse %s: %v", path, err)
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				pkg, ok := sel.X.(*ast.Ident)
+				if !ok || pkg.Name != "util" || sel.Sel.Name != "Error" {
+					return true
+				}
+				if len(call.Args) < 3 {
+					return true
+				}
+				switch arg := call.Args[2].(type) {
+				case *ast.BasicLit:
+					if arg.Kind != token.STRING {
+						return true
+					}
+					code, err := strconv.Unquote(arg.Value)
+					if err != nil {
+						return true
+					}
+					literals = append(literals, path+": "+code)
+				case *ast.SelectorExpr:
+					inner, ok := arg.X.(*ast.Ident)
+					if !ok || inner.Name != "apierr" {
+						return true
+					}
+					referenced[arg.Sel.Name] = true
+					if value, ok := apierrValues[arg.Sel.Name]; ok {
+						used[value] = true
+					}
+				}
+				return true
+			})
+		}
+	}
+	walk(handlerDir)
+
+	if len(literals) > 0 {
+		sort.Strings(literals)
+		t.Fatalf("these error codes are written as string literals instead of referring to internal/apierr:\n  %s\n"+
+			"Replace each with the matching apierr constant. The codes are a contract with clients, "+
+			"and a code that exists only as text in one handler is a code nobody can look up.",
+			strings.Join(literals, "\n  "))
+	}
+
+	var unused []string
+	for name := range apierrValues {
+		if !referenced[name] {
+			unused = append(unused, name)
+		}
+	}
+	if len(unused) > 0 {
+		sort.Strings(unused)
+		t.Fatalf("these apierr constants are never used by any handler:\n  %s\n"+
+			"A constant nobody references is a code the table promises the server can answer with "+
+			"but does not. Use it, or remove it from internal/apierr.",
+			strings.Join(unused, "\n  "))
 	}
 }
 

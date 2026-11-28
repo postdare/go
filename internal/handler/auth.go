@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -26,16 +27,16 @@ type changePasswordRequest struct {
 func (h *Handler) Login(c *gin.Context) {
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_REQUEST", "Invalid login request", err.Error())
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_REQUEST, "Invalid login request", err.Error())
 		return
 	}
 	var user model.User
 	if err := h.DB.Where("username = ?", req.Username).First(&user).Error; err != nil {
-		util.Error(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid username or password", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.INVALID_CREDENTIALS, "Invalid username or password", nil)
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
-		util.Error(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid username or password", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.INVALID_CREDENTIALS, "Invalid username or password", nil)
 		return
 	}
 	expires := time.Now().Add(h.Config.JWTDuration())
@@ -51,7 +52,7 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(h.Config.JWT.Secret))
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "TOKEN_CREATE_FAILED", "Failed to create token", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.TOKEN_CREATE_FAILED, "Failed to create token", nil)
 		return
 	}
 	util.OK(c, gin.H{"token": token, "expires_at": expires, "user": user})
@@ -69,7 +70,7 @@ func (h *Handler) Me(c *gin.Context) {
 	userID, _ := c.Get(middleware.UserIDKey)
 	var user model.User
 	if err := h.DB.First(&user, userID).Error; err != nil {
-		util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "User not found", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User not found", nil)
 		return
 	}
 	util.OK(c, gin.H{
@@ -88,37 +89,37 @@ func (h *Handler) Logout(c *gin.Context) {
 func (h *Handler) ChangePassword(c *gin.Context) {
 	userID, ok := c.Get(middleware.UserIDKey)
 	if !ok {
-		util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "User token is required", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User token is required", nil)
 		return
 	}
 	var req changePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		util.Error(c, http.StatusBadRequest, "INVALID_REQUEST", "Invalid password request", err.Error())
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_REQUEST, "Invalid password request", err.Error())
 		return
 	}
 	if len(req.NewPassword) < 8 {
-		util.Error(c, http.StatusBadRequest, "INVALID_PASSWORD", "New password must be at least 8 characters", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PASSWORD, "New password must be at least 8 characters", nil)
 		return
 	}
 	var user model.User
 	if err := h.DB.First(&user, userID).Error; err != nil {
-		util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "User not found", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User not found", nil)
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword)); err != nil {
-		util.Error(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Old password is incorrect", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.INVALID_CREDENTIALS, "Old password is incorrect", nil)
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
-		util.Error(c, http.StatusInternalServerError, "PASSWORD_UPDATE_FAILED", "Failed to update password", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.PASSWORD_UPDATE_FAILED, "Failed to update password", nil)
 		return
 	}
 	if err := h.DB.Model(&user).Updates(map[string]interface{}{
 		"password_hash":        string(hash),
 		"must_change_password": false,
 	}).Error; err != nil {
-		util.Error(c, http.StatusInternalServerError, "PASSWORD_UPDATE_FAILED", "Failed to update password", nil)
+		util.Error(c, http.StatusInternalServerError, apierr.PASSWORD_UPDATE_FAILED, "Failed to update password", nil)
 		return
 	}
 	util.OK(c, gin.H{"ok": true})
@@ -131,18 +132,18 @@ func (h *Handler) RequirePasswordReady(c *gin.Context) {
 	}
 	userID, ok := c.Get(middleware.UserIDKey)
 	if !ok {
-		util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "User token is required", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User token is required", nil)
 		c.Abort()
 		return
 	}
 	var user model.User
 	if err := h.DB.Select("id", "must_change_password").First(&user, userID).Error; err != nil {
-		util.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "User not found", nil)
+		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User not found", nil)
 		c.Abort()
 		return
 	}
 	if user.MustChangePassword {
-		util.Error(c, http.StatusForbidden, "PASSWORD_CHANGE_REQUIRED", "Password change is required before continuing", nil)
+		util.Error(c, http.StatusForbidden, apierr.PASSWORD_CHANGE_REQUIRED, "Password change is required before continuing", nil)
 		c.Abort()
 		return
 	}
