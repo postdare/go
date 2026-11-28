@@ -1,10 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +16,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// The rules about what a delete removes live with the rules that decide what
+// a project is, in internal/app/project, and are covered by the tests there.
+// What is checked here is the transport: the status code and the error code a
+// client sees.
 func TestDeleteProjectReturnsNotFound(t *testing.T) {
 	_, router := setupDeleteProjectTest(t)
 
@@ -26,6 +29,7 @@ func TestDeleteProjectReturnsNotFound(t *testing.T) {
 	if res.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", res.Code, res.Body.String())
 	}
+	assertErrorCode(t, res.Body.String(), "PROJECT_NOT_FOUND")
 }
 
 func TestDeleteProjectBlocksActiveTask(t *testing.T) {
@@ -35,15 +39,6 @@ func TestDeleteProjectBlocksActiveTask(t *testing.T) {
 	if err := database.Create(&task).Error; err != nil {
 		t.Fatal(err)
 	}
-	stage := model.DeployTaskStage{TaskID: task.ID, Name: "deploy", Status: model.StageRunning}
-	if err := database.Create(&stage).Error; err != nil {
-		t.Fatal(err)
-	}
-	eventProjectID := project.ID
-	event := model.WebhookEvent{Provider: model.GitProviderGitHub, ProjectID: &eventProjectID, ProjectKey: project.ProjectKey}
-	if err := database.Create(&event).Error; err != nil {
-		t.Fatal(err)
-	}
 
 	req := httptest.NewRequest(http.MethodDelete, "/projects/1", nil)
 	res := httptest.NewRecorder()
@@ -51,57 +46,16 @@ func TestDeleteProjectBlocksActiveTask(t *testing.T) {
 	if res.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d: %s", res.Code, res.Body.String())
 	}
+	assertErrorCode(t, res.Body.String(), "PROJECT_HAS_ACTIVE_TASK")
 
+	// The refusal has to leave the project alone.
 	assertRowCount(t, database, &model.Project{}, "id = ?", 1, project.ID)
 	assertRowCount(t, database, &model.DeployTask{}, "id = ?", 1, task.ID)
-	assertRowCount(t, database, &model.DeployTaskStage{}, "id = ?", 1, stage.ID)
-	assertRowCount(t, database, &model.WebhookEvent{}, "id = ?", 1, event.ID)
 }
 
-func TestDeleteProjectCascadesRelatedRecordsAndKeepsLogFile(t *testing.T) {
+func TestDeleteProjectSucceeds(t *testing.T) {
 	database, router := setupDeleteProjectTest(t)
 	project := createHandlerTestProject(t, database, "app")
-	otherProject := createHandlerTestProject(t, database, "other")
-	logFile := filepath.Join(t.TempDir(), "deploy.log")
-	if err := os.WriteFile(logFile, []byte("deploy output\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	tasks := []model.DeployTask{
-		{ProjectID: project.ID, TriggerType: model.TriggerManual, Status: model.TaskSuccess, LogFile: logFile},
-		{ProjectID: project.ID, TriggerType: model.TriggerRollback, Status: model.TaskFailed},
-		{ProjectID: otherProject.ID, TriggerType: model.TriggerManual, Status: model.TaskSuccess},
-	}
-	if err := database.Create(&tasks).Error; err != nil {
-		t.Fatal(err)
-	}
-	taskA, taskB, otherTask := tasks[0], tasks[1], tasks[2]
-	reports := []model.Report{
-		{Type: model.ReportTypeAIReview, ProjectID: project.ID, TaskID: taskA.ID, Status: model.ReportSuccess},
-		{Type: model.ReportTypeAIReview, ProjectID: otherProject.ID, TaskID: otherTask.ID, Status: model.ReportSuccess},
-	}
-	if err := database.Create(&reports).Error; err != nil {
-		t.Fatal(err)
-	}
-
-	stages := []model.DeployTaskStage{
-		{TaskID: taskA.ID, Name: "build", Status: model.StageSuccess},
-		{TaskID: taskB.ID, Name: "rollback", Status: model.StageFailed},
-		{TaskID: otherTask.ID, Name: "build", Status: model.StageSuccess},
-	}
-	if err := database.Create(&stages).Error; err != nil {
-		t.Fatal(err)
-	}
-	projectID := project.ID
-	otherProjectID := otherProject.ID
-	events := []model.WebhookEvent{
-		{Provider: model.GitProviderGitHub, ProjectID: &projectID, ProjectKey: project.ProjectKey},
-		{Provider: model.GitProviderGitee, ProjectKey: project.ProjectKey},
-		{Provider: model.GitProviderGitHub, ProjectID: &otherProjectID, ProjectKey: otherProject.ProjectKey},
-	}
-	if err := database.Create(&events).Error; err != nil {
-		t.Fatal(err)
-	}
 
 	req := httptest.NewRequest(http.MethodDelete, "/projects/1", nil)
 	res := httptest.NewRecorder()
@@ -109,20 +63,7 @@ func TestDeleteProjectCascadesRelatedRecordsAndKeepsLogFile(t *testing.T) {
 	if res.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", res.Code, res.Body.String())
 	}
-
 	assertRowCount(t, database, &model.Project{}, "id = ?", 0, project.ID)
-	assertRowCount(t, database, &model.Project{}, "id = ?", 1, otherProject.ID)
-	assertRowCount(t, database, &model.DeployTask{}, "project_id = ?", 0, project.ID)
-	assertRowCount(t, database, &model.DeployTask{}, "project_id = ?", 1, otherProject.ID)
-	assertRowCount(t, database, &model.DeployTaskStage{}, "task_id IN ?", 0, []uint64{taskA.ID, taskB.ID})
-	assertRowCount(t, database, &model.DeployTaskStage{}, "task_id = ?", 1, otherTask.ID)
-	assertRowCount(t, database, &model.Report{}, "project_id = ?", 0, project.ID)
-	assertRowCount(t, database, &model.Report{}, "project_id = ?", 1, otherProject.ID)
-	assertRowCount(t, database, &model.WebhookEvent{}, "project_id = ? OR project_key = ?", 0, project.ID, project.ProjectKey)
-	assertRowCount(t, database, &model.WebhookEvent{}, "project_id = ? OR project_key = ?", 1, otherProject.ID, otherProject.ProjectKey)
-	if _, err := os.Stat(logFile); err != nil {
-		t.Fatalf("expected physical deploy log file to remain, got %v", err)
-	}
 }
 
 func setupDeleteProjectTest(t *testing.T) (*gorm.DB, *gin.Engine) {
@@ -182,5 +123,21 @@ func assertRowCount(t *testing.T, database *gorm.DB, modelValue interface{}, que
 	}
 	if got != want {
 		t.Fatalf("expected %s count %d, got %d", query, want, got)
+	}
+}
+
+// assertErrorCode checks the code a client is told to branch on.
+func assertErrorCode(t *testing.T, body string, want string) {
+	t.Helper()
+	var envelope struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &envelope); err != nil {
+		t.Fatalf("parse error body %q: %v", body, err)
+	}
+	if envelope.Error.Code != want {
+		t.Fatalf("expected error code %s, got %s (body %s)", want, envelope.Error.Code, body)
 	}
 }

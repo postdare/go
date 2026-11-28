@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	appproject "github.com/hellodeveye/postdare-go/internal/app/project"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/service"
@@ -13,7 +14,7 @@ import (
 )
 
 func (h *Handler) CreateProjectDeployTask(c *gin.Context) {
-	project, ok := h.loadProject(c)
+	projectRow, ok := h.loadProject(c)
 	if !ok {
 		return
 	}
@@ -21,7 +22,7 @@ func (h *Handler) CreateProjectDeployTask(c *gin.Context) {
 	if middleware.IsMCP(c) {
 		trigger = model.TriggerMCP
 	}
-	task, err := h.Service.CreateDeployTask(c.Request.Context(), project, trigger, nil)
+	task, err := h.Service.CreateDeployTask(c.Request.Context(), *projectRow, trigger, nil)
 	if err != nil {
 		h.deployTaskError(c, err)
 		return
@@ -30,11 +31,11 @@ func (h *Handler) CreateProjectDeployTask(c *gin.Context) {
 }
 
 func (h *Handler) CreateProjectRollbackTask(c *gin.Context) {
-	project, ok := h.loadProject(c)
+	projectRow, ok := h.loadProject(c)
 	if !ok {
 		return
 	}
-	task, err := h.Service.CreateDeployTask(c.Request.Context(), project, model.TriggerRollback, nil)
+	task, err := h.Service.CreateDeployTask(c.Request.Context(), *projectRow, model.TriggerRollback, nil)
 	if err != nil {
 		h.deployTaskError(c, err)
 		return
@@ -153,7 +154,7 @@ func maskTasks(tasks []model.DeployTask) []model.DeployTask {
 
 func maskTask(task model.DeployTask) model.DeployTask {
 	if task.Project != nil {
-		masked := maskProject(*task.Project)
+		masked := appproject.MaskProject(*task.Project)
 		task.Project = &masked
 	}
 	return task

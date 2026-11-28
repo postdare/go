@@ -8,6 +8,7 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/apierr"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/app/dashboard"
+	"github.com/hellodeveye/postdare-go/internal/app/project"
 	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/app/settings"
 	"github.com/hellodeveye/postdare-go/internal/app/user"
@@ -44,7 +45,11 @@ type Handler struct {
 	Reports *report.ReportService
 	// Webhooks is the application layer for the webhook event domain: the
 	// rules that decide what an inbound push means, with no HTTP in them.
-	Webhooks   *appwebhook.WebhookService
+	Webhooks *appwebhook.WebhookService
+	// Project is the application layer for the project domain: the rules that
+	// decide what a project may look like, and the transaction that retires
+	// one.
+	Project    *project.ProjectService
 	Hub        *sse.Hub
 	AppVersion string
 }
@@ -65,6 +70,7 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		Settings:   settings.New(database, cfg),
 		Reports:    svc.Reports,
 		Webhooks:   appwebhook.New(database, svc.Logger, svc),
+		Project:    project.New(database),
 		Hub:        hub,
 		AppVersion: appVersion,
 	}
