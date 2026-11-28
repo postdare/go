@@ -3,14 +3,10 @@ package handler
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -21,15 +17,13 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
 
-var ansiEscapePattern = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))`)
-
 func (h *Handler) GetDeployTaskLogs(c *gin.Context) {
 	task, ok := h.loadTask(c)
 	if !ok {
 		return
 	}
 	lines := util.ParseLines(c.Query("lines"), h.Config.AppLog.MaxTailLines, h.Config.AppLog.MaxAllowedLines)
-	logText, err := tailFileInDir(task.LogFile, lines, h.Config.Deploy.LogDir)
+	logText, err := util.TailFileInDir(task.LogFile, lines, h.Config.Deploy.LogDir)
 	if err != nil {
 		util.Error(c, http.StatusNotFound, apierr.LOG_NOT_FOUND, "Deploy log not found", err.Error())
 		return
@@ -45,7 +39,7 @@ func (h *Handler) StreamDeployTaskLogs(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
-	if existing, err := tailFileInDir(task.LogFile, 100, h.Config.Deploy.LogDir); err == nil && existing != "" {
+	if existing, err := util.TailFileInDir(task.LogFile, 100, h.Config.Deploy.LogDir); err == nil && existing != "" {
 		for _, line := range strings.Split(strings.TrimSuffix(existing, "\n"), "\n") {
 			c.SSEvent("message", line)
 		}
@@ -58,7 +52,7 @@ func (h *Handler) StreamDeployTaskLogs(c *gin.Context) {
 		case <-c.Request.Context().Done():
 			return false
 		case line := <-ch:
-			c.SSEvent("message", sanitizeLogText(strings.TrimSuffix(line, "\n")))
+			c.SSEvent("message", util.SanitizeLogText(strings.TrimSuffix(line, "\n")))
 			return true
 		}
 	})
@@ -120,7 +114,7 @@ func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
 		if !scanner.Scan() {
 			return false
 		}
-		c.SSEvent("message", sanitizeLogText(scanner.Text()))
+		c.SSEvent("message", util.SanitizeLogText(scanner.Text()))
 		return true
 	})
 	_ = cmd.Process.Kill()
@@ -132,35 +126,5 @@ func tailProjectAppLog(projectRow model.Project, lines int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return tailFile(path, lines)
-}
-
-func tailFileInDir(path string, lines int, baseDir string) (string, error) {
-	safePath, err := util.SafePathInDir(path, baseDir)
-	if err != nil {
-		return "", err
-	}
-	return tailFile(safePath, lines)
-}
-
-func tailFile(path string, lines int) (string, error) {
-	if path == "" {
-		return "", fmt.Errorf("path is empty")
-	}
-	if !filepath.IsAbs(path) {
-		return "", fmt.Errorf("log path must be absolute")
-	}
-	if _, err := os.Stat(path); err != nil {
-		return "", err
-	}
-	cmd := exec.Command("tail", "-n", strconv.Itoa(lines), path)
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return sanitizeLogText(string(out)), nil
-}
-
-func sanitizeLogText(text string) string {
-	return strings.ToValidUTF8(ansiEscapePattern.ReplaceAllString(text, ""), "�")
+	return util.TailFile(path, lines)
 }

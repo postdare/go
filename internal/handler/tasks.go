@@ -115,7 +115,7 @@ func (h *Handler) AnalyzeDeployTask(c *gin.Context) {
 	if !ok {
 		return
 	}
-	logText, _ := tailFileInDir(row.LogFile, 500, h.Config.Deploy.LogDir)
+	logText, _ := util.TailFileInDir(row.LogFile, 500, h.Config.Deploy.LogDir)
 	util.OK(c, task.AnalyzeFailureLog(row.CurrentStage, logText))
 }
 
