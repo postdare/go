@@ -164,15 +164,23 @@ func parseDir(t testingT, dir string, includeTests bool) []SourceFile {
 	return files
 }
 
-// ImportedModulePaths returns the module-internal import paths of a file.
+// ModuleImport is one import of a package of this module.
+type ModuleImport struct {
+	// Path is the imported package's import path.
+	Path string
+	// Position is where the import is written, for a failure message.
+	Position string
+}
+
+// ImportedModulePackages returns the module-internal imports of a file.
 //
 // Only the module's own packages are of interest: an import of the
 // standard library or of a third-party package cannot violate a rule about
 // the module's own layering. A file's imports are read from its AST, so an
 // import that is only mentioned in a comment is not counted, and a build
 // tag that excludes a file does not hide it either.
-func ImportedModulePaths(file *SourceFile) []string {
-	var paths []string
+func ImportedModulePackages(file *SourceFile) []ModuleImport {
+	var imports []ModuleImport
 	for _, spec := range file.File.Imports {
 		value, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
@@ -181,9 +189,27 @@ func ImportedModulePaths(file *SourceFile) []string {
 		if !strings.HasPrefix(value, modulePath+"/") {
 			continue
 		}
-		paths = append(paths, value)
+		imports = append(imports, ModuleImport{
+			Path:     value,
+			Position: file.PositionOf(spec.Pos()),
+		})
 	}
-	sort.Strings(paths)
+	sort.Slice(imports, func(i, j int) bool {
+		if imports[i].Path != imports[j].Path {
+			return imports[i].Path < imports[j].Path
+		}
+		return imports[i].Position < imports[j].Position
+	})
+	return imports
+}
+
+// ImportedModulePaths returns the module-internal import paths of a file.
+func ImportedModulePaths(file *SourceFile) []string {
+	imports := ImportedModulePackages(file)
+	paths := make([]string, 0, len(imports))
+	for _, imported := range imports {
+		paths = append(paths, imported.Path)
+	}
 	return paths
 }
 

@@ -52,13 +52,13 @@ func TestAppLayersDoNotImportTheTransportOrTheWiring(t *testing.T) {
 	var offenders []string
 
 	for _, file := range ParseDir(t, appDir) {
-		for _, importPath := range ImportedModulePaths(&file) {
-			pkg := PackageOf(importPath)
+		for _, imported := range ImportedModulePackages(&file) {
+			pkg := PackageOf(imported.Path)
 			reason, forbidden := forbiddenAppImports[pkg]
 			if !forbidden {
 				continue
 			}
-			offenders = append(offenders, file.Position(file.File)+": imports internal/"+pkg+" -- "+reason)
+			offenders = append(offenders, imported.Position+": imports internal/"+pkg+" -- "+reason)
 		}
 	}
 
@@ -154,8 +154,8 @@ func TestAppLayersDoNotImportEachOther(t *testing.T) {
 		if owner == "" {
 			continue
 		}
-		for _, importPath := range ImportedModulePaths(&file) {
-			pkg := PackageOf(importPath)
+		for _, imported := range ImportedModulePackages(&file) {
+			pkg := PackageOf(imported.Path)
 			if pkg == owner || !IsAppPackage(pkg) {
 				continue
 			}
@@ -164,7 +164,7 @@ func TestAppLayersDoNotImportEachOther(t *testing.T) {
 			if _, allowed := appLayerPairAllowed(owner, pkg); allowed {
 				continue
 			}
-			offenders = append(offenders, file.Position(file.File)+": "+owner+" imports "+pkg)
+			offenders = append(offenders, imported.Position+": "+owner+" imports "+pkg)
 		}
 	}
 
