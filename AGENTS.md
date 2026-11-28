@@ -19,13 +19,31 @@ go run . serve    # defaults to SQLite
 go run . mcp      # needs POSTDARE_GO_BASE_URL + POSTDARE_GO_API_TOKEN env
 go test ./...                # uses sqlite; NO MySQL required
 go vet ./...                 # only static check configured
-make test                    # go vet ./... && go test ./...
-make test-race               # go test -race -count=1 ./...
+make check                   # THE verification gate: every guardrail, one command
 ```
+
+### The verification gate
+
+`make check` is the whole gate. It runs every guardrail the repository has, in the order that fails fastest:
+
+| Step | Target | What it answers |
+| --- | --- | --- |
+| 1 | `vet` | Does it compile and vet cleanly? (`go vet ./...`) |
+| 2 | `test` | Do the tests pass? (`go test ./...`) |
+| 3 | `test-race` | Is there a data race? (`go test -race -count=1 ./...`, every package) |
+| 4 | `arch-guardrails` | Do the architecture constraints still bite? (`bash scripts/prove-arch-guardrails.sh` — 12 cases, each one breaks a rule on purpose and checks the guardrail goes red) |
+| 5 | `error-codes` | Is the generated error code table still what the code says? (`python3 scripts/gen-error-codes.py --check`) |
+
+- **`make check` is the complete gate.** There is no other verification step. If a change has not been through `make check`, it has not been verified.
+- **CI is not enabled yet.** There is no `.github/workflows/` in this repository — the operator has not decided on it yet, deliberately. So the guardrails currently run **only when a person runs them**, and that person is you. This is the one gap in the gate: a rule that is only checked when someone checks it is a rule that decays quietly between the times someone remembers. Until CI exists, `make check` is the only thing standing between a broken rule and a merged change.
+- **Changed code without `make check` = not verified.** Do not report a change as done, and do not open a PR for it, until `make check` has run green against the change as it stands. A change that was green before your edit is not evidence about the change after your edit.
+- `make test` and `make test-race` are still there as the individual steps, and `make test` remains the fast loop to run while working. `make check` is the gate, not the loop.
+- The `arch-guardrails` step restores the files it breaks from a snapshot, so it is safe to run on a dirty tree — run it before committing, not only after.
+- The `error-codes` step needs `python3`. Python is not a build dependency, so the step skips itself with a message when `python3` is absent; the same check also runs as a Go test in `scripts/error_codes_test.go`, which skips too.
 
 - Config path override: `POSTDARE_GO_CONFIG=/path/to/config.yaml`.
 - `go test ./...` is safe to run anywhere — tests use in-memory/temp sqlite, never MySQL. Don't skip backend tests assuming a DB is required.
-- No CI workflows, linter config, or pre-commit hooks. The full backend verification loop is `go vet ./... && go test ./...` from the repository root, or `make test`.
+- No CI workflows, linter config, or pre-commit hooks. The verification gate is `make check`; see above for why that matters more than it used to.
 - **Two test targets, two jobs.** `make test` (`go vet ./... && go test ./...`) is the fast path: it is the loop to run while working, and it answers "does it compile, vet cleanly, and pass?". `make test-race` (`go test -race -count=1 ./...`) is the separate check that answers "is there a data race?", and it is the one that has to be run before calling a change done — a test can be green and still be racing. `-count=1` defeats the test cache, so the run is always real.
 - **Why `-race` is not inside `make test`:** it needs cgo (`-race requires cgo; enable cgo by setting CGO_ENABLED=1`), so it cannot run in an environment that sets `CGO_ENABLED=0`, and it roughly triples the wall time of the suite. Keeping it separate means the fast path stays available everywhere, and the race run is a deliberate step rather than something that happens by accident.
 - **A `-race` run that only covers one package is not a race run.** A data race in `internal/handler` was invisible for a whole batch because the checks only ran `-race` on `internal/service`. The target is `go test -race -count=1 ./...` — every package.
@@ -48,6 +66,8 @@ Deploys run the project's configured `deploy_stages` — typed `[]model.ProjectS
 
 - One `pending`/`running` task per project, enforced with `SELECT ... FOR UPDATE` on the project row → `409 ErrProjectBusy`.
 - `runner.LocalCommandRunner` runs each command via `bash -lc` in its own process group (`Setpgid`); cancel/timeout kills the whole group. Per-task log at `{deploy.log_dir}/{task_id}.log`.
+- **A deploy runs on a goroutine of its own, so anything that tears the world down has to wait for it.** `TaskService.Shutdown` stops the tasks in flight and waits for them; `wire.Server.Shutdown` is the same thing one level up, so a caller that owns a `wire.Server` (the command line, or a test) has one call that ends the background work. A test that starts a deploy must call it before closing the database or removing a temporary directory — otherwise the deploy goroutine is still querying a closed database and writing log files into a directory that is being deleted, and the failure lands on the *cleanup*, where it looks like a flaky test rather than a race. This was the cause of a ~2% flake in `TestMCPWriteIsLetThroughWithConfirmation`.
+- **The task row is the only place "was this canceled?" is answered from, so a row that cannot be read is an error, not a "no".** `isCanceled` returns `(bool, error)`; a read that failed is reported, and the stage stops rather than carrying on with a guess. Answering "not canceled" to a failed read would silently keep a command running for a task the operator may already have stopped.
 
 ### Response shapes
 

@@ -19,6 +19,12 @@
 # be re-run by anybody, at any time, and it checks the guardrails against
 # the same standard the guardrails check the code.
 #
+# The restore copies the touched files back from a snapshot taken before the
+# first violation, so the working tree is exactly as it was when the script
+# started. The script can therefore be run on a dirty tree -- which is what
+# makes it usable as one step of `make check`, before the change has been
+# committed.
+#
 # Usage:
 #   scripts/prove-arch-guardrails.sh [--keep-output DIR]
 #
@@ -60,6 +66,9 @@ cleanup() {
   if [ "$CLEANUP_OUTPUT" = "1" ] && [ -d "$OUT" ]; then
     rm -rf "$OUT"
   fi
+  if [ -n "${SNAPSHOT_DIR:-}" ] && [ -d "$SNAPSHOT_DIR" ]; then
+    rm -rf "$SNAPSHOT_DIR"
+  fi
 }
 trap cleanup EXIT
 
@@ -79,19 +88,38 @@ TOUCHED=(
   "internal/archtest/layering_test.go"
 )
 
-restore() {
-  git checkout -- "${TOUCHED[@]}" 2>/dev/null || true
+# The restore is a copy back from a snapshot, not a `git checkout`.
+#
+# A checkout restores the file to the last commit, which throws away any
+# uncommitted work in it -- including the work of the change the guardrails
+# are being run for. That made this script refuse to run on a dirty tree,
+# which meant it could only be run after committing, which meant it could
+# not be part of a check that runs before the commit.
+#
+# So the files are copied aside before the first violation and copied back
+# after every one. The working tree is exactly as it was before the script
+# ran, whether it was clean or not, and the script can be run at any point
+# in a change's life.
+SNAPSHOT_DIR="$(mktemp -d)"
+snapshot() {
+  local index=0
+  for file in "${TOUCHED[@]}"; do
+    index=$((index + 1))
+    if [ -f "$file" ]; then
+      mkdir -p "$SNAPSHOT_DIR/$(dirname "$file")"
+      cp "$file" "$SNAPSHOT_DIR/$file"
+    fi
+  done
 }
 
-# The files this script changes are all tracked, so restoring them is a
-# checkout. The check below refuses to run on a dirty tree, because a
-# checkout would then throw away the reviewer's own work.
-if ! git diff --quiet -- "${TOUCHED[@]}" 2>/dev/null; then
-  echo "the tree has uncommitted changes in the files this script touches:" >&2
-  git diff --stat -- "${TOUCHED[@]}" >&2
-  echo "commit them first, or the restore step would throw them away." >&2
-  exit 2
-fi
+restore() {
+  local file
+  for file in "${TOUCHED[@]}"; do
+    if [ -f "$SNAPSHOT_DIR/$file" ]; then
+      cp "$SNAPSHOT_DIR/$file" "$file"
+    fi
+  done
+}
 
 CASES_RUN=0
 CASES_FAILED=0
@@ -424,6 +452,10 @@ PYEOF
 # The cases.
 # ---------------------------------------------------------------------------
 
+# The working tree is copied aside before the first violation, so every
+# restore puts the files back exactly as they were.
+snapshot
+
 run_case 1a_handler_holds_a_database_handle \
   TestHandlerDoesNotReachTheDatabase \
   "$VIO_DIR/1a_handler_holds_a_database_handle.py"
@@ -479,8 +511,8 @@ banner "THE WHOLE SUITE, AFTER EVERY RESTORE"
 go vet ./... && echo "vet: ok"
 go test -count=1 ./... 2>&1 | grep -v "no test files"
 echo ""
-echo "git status (must be empty):"
-git status --short
+echo "git status of the files this script touched (must be as it was before):"
+git status --short -- "${TOUCHED[@]}"
 
 banner "RESULT"
 echo "cases run:    $CASES_RUN"
