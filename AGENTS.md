@@ -31,7 +31,7 @@ make check                   # THE verification gate: every guardrail, one comma
 | 1 | `vet` | Does it compile and vet cleanly? (`go vet ./...`) |
 | 2 | `test` | Do the tests pass? (`go test ./...`) |
 | 3 | `test-race` | Is there a data race? (`go test -race -count=1 ./...`, every package) |
-| 4 | `arch-guardrails` | Do the architecture constraints still bite? (`bash scripts/prove-arch-guardrails.sh` — 12 cases, each one breaks a rule on purpose and checks the guardrail goes red) |
+| 4 | `arch-guardrails` | Do the architecture constraints still bite? (`bash scripts/prove-arch-guardrails.sh` — 18 cases, each one breaks a rule on purpose and checks the guardrail goes red) |
 | 5 | `error-codes` | Is the generated error code table still what the code says? (`python3 scripts/gen-error-codes.py --check`) |
 
 - **`make check` is the complete gate.** There is no other verification step. If a change has not been through `make check`, it has not been verified.
@@ -39,6 +39,7 @@ make check                   # THE verification gate: every guardrail, one comma
 - **Changed code without `make check` = not verified.** Do not report a change as done, and do not open a PR for it, until `make check` has run green against the change as it stands. A change that was green before your edit is not evidence about the change after your edit.
 - `make test` and `make test-race` are still there as the individual steps, and `make test` remains the fast loop to run while working. `make check` is the gate, not the loop.
 - The `arch-guardrails` step restores the files it breaks from a snapshot, so it is safe to run on a dirty tree — run it before committing, not only after.
+- **The architecture checks read the module's types, so they need the Go toolchain at run time.** `internal/archtest` builds its type information from `go list -export -deps` — the export data the toolchain has already written — and then answers "what type is this receiver?" from `go/types`. That is what lets the database check judge a call by the receiver's *type* rather than by a list of method names (gorm publishes 77 methods on `*DB`; a name list covers a third of them and misses the rest). The cost is that `internal/archtest` now takes ~0.4s instead of ~0.1s (~3s under `-race`), so `make check` is a little slower. Nothing has to be assembled by hand: no `GOPATH` layout, no network, no extra dependency — `env -u GOPATH go test ./internal/archtest/` works. If the type information cannot be built the checks fall back to a weaker source-shape reading rather than stopping; that fallback is silent, so a broken build cache makes the database check weaker without saying so.
 - The `error-codes` step needs `python3`. Python is not a build dependency, so the step skips itself with a message when `python3` is absent; the same check also runs as a Go test in `scripts/error_codes_test.go`, which skips too.
 
 - Config path override: `POSTDARE_GO_CONFIG=/path/to/config.yaml`.
