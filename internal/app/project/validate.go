@@ -56,3 +56,18 @@ func SafeProjectAppLogPath(project model.Project) (string, error) {
 	}
 	return util.SafePathInDir(project.AppLogPath, project.AppDir)
 }
+
+// TailProjectAppLog reads the last lines of the project's application log.
+//
+// The path is resolved through SafeProjectAppLogPath first, so the log that
+// comes back is the one the project's own rules allow -- a project that
+// named a path outside its directory is refused rather than read. What is
+// read is sanitised on the way out, so the log cannot write to the terminal
+// of whoever is reading it.
+func TailProjectAppLog(project model.Project, lines int) (string, error) {
+	path, err := SafeProjectAppLogPath(project)
+	if err != nil {
+		return "", err
+	}
+	return util.TailFile(path, lines)
+}

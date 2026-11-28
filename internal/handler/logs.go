@@ -12,7 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
 	appproject "github.com/hellodeveye/postdare-go/internal/app/project"
-	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
@@ -68,7 +67,7 @@ func (h *Handler) GetProjectAppLogs(c *gin.Context) {
 		return
 	}
 	lines := util.ParseLines(c.Query("lines"), h.Config.AppLog.MaxTailLines, h.Config.AppLog.MaxAllowedLines)
-	logText, err := tailProjectAppLog(*projectRow, lines)
+	logText, err := appproject.TailProjectAppLog(*projectRow, lines)
 	if err != nil {
 		util.Error(c, http.StatusNotFound, apierr.APP_LOG_NOT_FOUND, "Application log not found", err.Error())
 		return
@@ -119,12 +118,4 @@ func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
 	})
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
-}
-
-func tailProjectAppLog(projectRow model.Project, lines int) (string, error) {
-	path, err := appproject.SafeProjectAppLogPath(projectRow)
-	if err != nil {
-		return "", err
-	}
-	return util.TailFile(path, lines)
 }
