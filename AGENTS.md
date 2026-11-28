@@ -33,6 +33,7 @@ make check                   # THE verification gate: every guardrail, one comma
 | 3 | `test-race` | Is there a data race? (`go test -race -count=1 ./...`, every package) |
 | 4 | `arch-guardrails` | Do the architecture constraints still bite? (`bash scripts/prove-arch-guardrails.sh` — 18 cases, each one breaks a rule on purpose and checks the guardrail goes red) |
 | 5 | `error-codes` | Is the generated error code table still what the code says? (`python3 scripts/gen-error-codes.py --check`) |
+| 6 | `web-test` | Do the front-end rules still hold? (`cd web && npm run test` — vitest) |
 
 - **`make check` is the complete gate.** There is no other verification step. If a change has not been through `make check`, it has not been verified.
 - **CI is not enabled yet.** There is no `.github/workflows/` in this repository — the operator has not decided on it yet, deliberately. So the guardrails currently run **only when a person runs them**, and that person is you. This is the one gap in the gate: a rule that is only checked when someone checks it is a rule that decays quietly between the times someone remembers. Until CI exists, `make check` is the only thing standing between a broken rule and a merged change.
@@ -41,6 +42,24 @@ make check                   # THE verification gate: every guardrail, one comma
 - The `arch-guardrails` step restores the files it breaks from a snapshot, so it is safe to run on a dirty tree — run it before committing, not only after.
 - **The architecture checks read the module's types, so they need the Go toolchain at run time.** `internal/archtest` builds its type information from `go list -export -deps` — the export data the toolchain has already written — and then answers "what type is this receiver?" from `go/types`. That is what lets the database check judge a call by the receiver's *type* rather than by a list of method names (gorm publishes 77 methods on `*DB`; a name list covers a third of them and misses the rest). The cost is that `internal/archtest` now takes ~0.4s instead of ~0.1s (~3s under `-race`), so `make check` is a little slower. Nothing has to be assembled by hand: no `GOPATH` layout, no network, no extra dependency — `env -u GOPATH go test ./internal/archtest/` works. If the type information cannot be built the checks fall back to a weaker source-shape reading rather than stopping; that fallback is silent, so a broken build cache makes the database check weaker without saying so.
 - The `error-codes` step needs `python3`. Python is not a build dependency, so the step skips itself with a message when `python3` is absent; the same check also runs as a Go test in `scripts/error_codes_test.go`, which skips too.
+- **The `web-test` step needs `web/node_modules`.** Unlike `error-codes`, it does *not* skip itself when the dependency is missing: a missing `node_modules` makes the step **fail** with the command to fix it (`cd web && npm ci`). The difference is deliberate. A missing Python interpreter means a generated table nobody can check; a missing `node_modules` on a machine that is supposed to have one is a broken checkout, and a gate that quietly stops checking is the same as no gate. If the front end genuinely cannot be checked on this machine, say so out loud with `SKIP_WEB_TESTS=1 make check` — that prints a warning naming what was not checked, so the skip is visible in the output rather than implied by silence.
+
+## Frontend
+
+`web/` is a Vite + React + TS SPA. It has its own test runner (vitest) and its own gate.
+
+```bash
+cd web && npm ci        # once: installs node_modules (also installs vitest)
+cd web && npm run test  # vitest run -- the front-end tests
+cd web && npm run build # tsc -b && vite build
+```
+
+- **The front-end tests are vitest, in Node, with no DOM.** `web/vitest.config.ts` is separate from `web/vite.config.ts` on purpose: the vite config belongs to the dev server (its port, its `/api` proxy), and the tests want neither. `environment: "node"`, no jsdom.
+- **What the tests cover, and why those three files.** The front end had no tests at all before this, so the tests start where the rules are decided in one place: `src/lib/utils.ts` (the only time formatting and the only `shortCommit` in the tree), `src/components/ui/badge.tsx` (`statusTone`, the only status→tone mapping), and `src/api/client.ts` (`apiRequest`'s error branches and the 401 redirect). A rule that lives in one file is worth locking; a rule scattered across twenty files is not yet a rule.
+- **Test files live next to the code they test** (`foo.ts` → `foo.test.ts`). `web/tsconfig.json` includes `src`, so `tsc -b` type-checks the test files too — a test with a type error fails the build, not just the test run. Test files never reach the production bundle: `vite build` only bundles what the app imports, and no app code imports a test.
+- **The time tests pin the timezone and assert on numbers, not on words.** `formatDate` renders in the local timezone and in the process locale, so a test that hard-codes `"Sep 12, 03:04 AM"` passes on an English machine and fails on a German one. `src/lib/utils.test.ts` sets `process.env.TZ = "UTC"` and asserts the digits, which are the same under any locale. The locale itself cannot be pinned at runtime (Node fixes it when the process starts), which is why the assertions avoid it.
+- **The client tests stub the browser instead of emulating it.** `src/test/setup.ts` installs a `localStorage` (a map) and a `window` (one object with a `location`) before any module is imported — the auth store resolves its storage at import time, so a setup file is the only thing early enough. `window.location.assign` is a spy: the thing worth locking down is the decision to go to the login page, not a browser navigating.
+
 
 - Config path override: `POSTDARE_GO_CONFIG=/path/to/config.yaml`.
 - `go test ./...` is safe to run anywhere — tests use in-memory/temp sqlite, never MySQL. Don't skip backend tests assuming a DB is required.
