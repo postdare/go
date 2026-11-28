@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	appproject "github.com/hellodeveye/postdare-go/internal/app/project"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
@@ -63,33 +64,33 @@ func (h *Handler) StreamDeployTaskLogs(c *gin.Context) {
 }
 
 func (h *Handler) GetProjectAppLogs(c *gin.Context) {
-	project, ok := h.loadProject(c)
+	projectRow, ok := h.loadProject(c)
 	if !ok {
 		return
 	}
-	if project.AppLogPath == "" {
+	if projectRow.AppLogPath == "" {
 		util.Error(c, http.StatusUnprocessableEntity, "APP_LOG_NOT_CONFIGURED", "Project app_log_path is empty", nil)
 		return
 	}
 	lines := util.ParseLines(c.Query("lines"), h.Config.AppLog.MaxTailLines, h.Config.AppLog.MaxAllowedLines)
-	logText, err := tailProjectAppLog(project, lines)
+	logText, err := tailProjectAppLog(*projectRow, lines)
 	if err != nil {
 		util.Error(c, http.StatusNotFound, "APP_LOG_NOT_FOUND", "Application log not found", err.Error())
 		return
 	}
-	util.OK(c, gin.H{"project_id": project.ID, "lines": lines, "log": logText})
+	util.OK(c, gin.H{"project_id": projectRow.ID, "lines": lines, "log": logText})
 }
 
 func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
-	project, ok := h.loadProject(c)
+	projectRow, ok := h.loadProject(c)
 	if !ok {
 		return
 	}
-	if project.AppLogPath == "" {
+	if projectRow.AppLogPath == "" {
 		util.Error(c, http.StatusUnprocessableEntity, "APP_LOG_NOT_CONFIGURED", "Project app_log_path is empty", nil)
 		return
 	}
-	appLogPath, err := safeProjectAppLogPath(project)
+	appLogPath, err := appproject.SafeProjectAppLogPath(*projectRow)
 	if err != nil {
 		util.Error(c, http.StatusUnprocessableEntity, "INVALID_APP_LOG_PATH", err.Error(), nil)
 		return
@@ -125,8 +126,8 @@ func (h *Handler) StreamProjectAppLogs(c *gin.Context) {
 	_ = cmd.Wait()
 }
 
-func tailProjectAppLog(project model.Project, lines int) (string, error) {
-	path, err := safeProjectAppLogPath(project)
+func tailProjectAppLog(projectRow model.Project, lines int) (string, error) {
+	path, err := appproject.SafeProjectAppLogPath(projectRow)
 	if err != nil {
 		return "", err
 	}
@@ -134,7 +135,7 @@ func tailProjectAppLog(project model.Project, lines int) (string, error) {
 }
 
 func tailFileInDir(path string, lines int, baseDir string) (string, error) {
-	safePath, err := safePathInDir(path, baseDir)
+	safePath, err := util.SafePathInDir(path, baseDir)
 	if err != nil {
 		return "", err
 	}
@@ -161,36 +162,4 @@ func tailFile(path string, lines int) (string, error) {
 
 func sanitizeLogText(text string) string {
 	return strings.ToValidUTF8(ansiEscapePattern.ReplaceAllString(text, ""), "�")
-}
-
-func safeProjectAppLogPath(project model.Project) (string, error) {
-	if project.AppLogPath == "" {
-		return "", fmt.Errorf("app_log_path is empty")
-	}
-	return safePathInDir(project.AppLogPath, project.AppDir)
-}
-
-func safePathInDir(path string, baseDir string) (string, error) {
-	if path == "" {
-		return "", fmt.Errorf("path is empty")
-	}
-	if !filepath.IsAbs(path) || !filepath.IsAbs(baseDir) {
-		return "", fmt.Errorf("path and base directory must be absolute")
-	}
-	cleanPath := filepath.Clean(path)
-	cleanBase := filepath.Clean(baseDir)
-	rel, err := filepath.Rel(cleanBase, cleanPath)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return "", fmt.Errorf("path must stay under %s", cleanBase)
-	}
-	if resolvedPath, err := filepath.EvalSymlinks(cleanPath); err == nil {
-		if resolvedBase, baseErr := filepath.EvalSymlinks(cleanBase); baseErr == nil {
-			rel, err := filepath.Rel(resolvedBase, resolvedPath)
-			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-				return "", fmt.Errorf("resolved path must stay under %s", resolvedBase)
-			}
-			return resolvedPath, nil
-		}
-	}
-	return cleanPath, nil
 }

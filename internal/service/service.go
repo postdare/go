@@ -13,16 +13,14 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var (
-	ErrProjectBusy          = errors.New("project has a running deploy task")
-	ErrProjectHasActiveTask = errors.New("project has pending or running deploy task")
-	ErrMissingRollback      = errors.New("project rollback_cmd is empty")
-	ErrTaskNotFound         = errors.New("deploy task not found")
-	ErrTaskNotCancelable    = errors.New("deploy task is not pending or running")
-	ErrServiceShuttingDown  = errors.New("service is shutting down")
+	ErrProjectBusy         = errors.New("project has a running deploy task")
+	ErrMissingRollback     = errors.New("project rollback_cmd is empty")
+	ErrTaskNotFound        = errors.New("deploy task not found")
+	ErrTaskNotCancelable   = errors.New("deploy task is not pending or running")
+	ErrServiceShuttingDown = errors.New("service is shutting down")
 )
 
 type Service struct {
@@ -54,54 +52,6 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 		Logger:   logger,
 		cancels:  map[uint64]context.CancelFunc{},
 	}
-}
-
-func (s *Service) DeleteProject(ctx context.Context, projectID uint64) error {
-	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var project model.Project
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&project, projectID).Error; err != nil {
-			return err
-		}
-
-		var activeCount int64
-		if err := tx.Model(&model.DeployTask{}).
-			Where("project_id = ? AND status IN ?", projectID, []string{model.TaskPending, model.TaskRunning}).
-			Count(&activeCount).Error; err != nil {
-			return err
-		}
-		if activeCount > 0 {
-			return ErrProjectHasActiveTask
-		}
-
-		var taskIDs []uint64
-		if err := tx.Model(&model.DeployTask{}).Where("project_id = ?", projectID).Pluck("id", &taskIDs).Error; err != nil {
-			return err
-		}
-		if len(taskIDs) > 0 {
-			if err := tx.Where("task_id IN ?", taskIDs).Delete(&model.Report{}).Error; err != nil {
-				return err
-			}
-			// The issues themselves outlive the project -- work is not undone by
-			// retiring the service that shipped it.
-			if err := tx.Where("task_id IN ?", taskIDs).Delete(&model.DeployTaskStage{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("project_id = ?", projectID).Delete(&model.DeployTask{}).Error; err != nil {
-				return err
-			}
-		}
-		if err := tx.Where("project_id = ? OR project_key = ?", projectID, project.ProjectKey).Delete(&model.WebhookEvent{}).Error; err != nil {
-			return err
-		}
-		// A board keeps its issues and simply loses the project link.
-		if err := tx.Model(&model.Board{}).Where("project_id = ?", projectID).Update("project_id", nil).Error; err != nil {
-			return err
-		}
-		if err := tx.Delete(&project).Error; err != nil {
-			return err
-		}
-		return nil
-	})
 }
 
 func (s *Service) CancelTask(ctx context.Context, taskID uint64) error {
