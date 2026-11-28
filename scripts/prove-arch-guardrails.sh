@@ -76,6 +76,7 @@ TOUCHED=(
   "internal/app/user/service.go"
   "internal/app/task/stage.go"
   "main.go"
+  "internal/archtest/layering_test.go"
 )
 
 restore() {
@@ -269,26 +270,25 @@ source = source.replace(
 open(path, "w").write(source)
 PYEOF
 
-cat > "$VIO_DIR/4_handler_calls_the_service_layer.py" <<'PYEOF'
-# A handler calls the wiring on a line no exception covers.
-path = "internal/handler/attachments.go"
+cat > "$VIO_DIR/4_handler_holds_the_composition_root.py" <<'PYEOF'
+# The Handler holds the composition root, which is a way to reach every
+# domain without going through the layer that owns the rules.
+path = "internal/handler/router.go"
 source = open(path).read()
 source = source.replace(
-    "\tattachment, err := h.Service.SaveAttachment(c.Request.Context(), file, filename, currentUserID(c))",
-    "\tattachment, err := h.Service.SaveAttachment(c.Request.Context(), file, filename, currentUserID(c))\n"
-    "\t_ = h.Service.Reports",
+    "type Handler struct {\n\tConfig *config.Config",
+    "type Handler struct {\n\tConfig *config.Config\n\tServer *wire.Server",
 )
 open(path, "w").write(source)
 PYEOF
 
 cat > "$VIO_DIR/4b_the_service_call_exception_goes_stale.py" <<'PYEOF'
-# The recorded exception names a line the call has moved off.
-path = "internal/handler/attachments.go"
+# The recorded exception names a field the Handler no longer holds.
+path = "internal/archtest/layering_test.go"
 source = open(path).read()
 source = source.replace(
-    "\tattachment, err := h.Service.SaveAttachment(c.Request.Context(), file, filename, currentUserID(c))",
-    "\tattachment, err := h.Service.SaveAttachment(c.Request.Context(), file, filename, currentUserID(c))\n"
-    "\t// a blank line so the call moves off the line the exception names",
+    "var serviceCallExceptions = map[string]string{}",
+    "var serviceCallExceptions = map[string]string{\n\t\"Gone\": \"a field that is not there\",\n}",
 )
 open(path, "w").write(source)
 PYEOF
@@ -326,6 +326,21 @@ source = source.replace(
 open(path, "w").write(source)
 PYEOF
 
+cat > "$VIO_DIR/7_a_rule_whose_subject_is_gone.py" <<'PYEOF'
+# A rule that names a package which no longer exists.
+#
+# This is the shape that used to pass silently: the check reads the import
+# paths, finds none that match a package that is not there any more, and
+# reports success without having looked at anything.
+path = "internal/archtest/layering_test.go"
+source = open(path).read()
+source = source.replace(
+    '"wire":    "the composition root',
+    '"service": "the composition root',
+)
+open(path, "w").write(source)
+PYEOF
+
 # ---------------------------------------------------------------------------
 # The cases.
 # ---------------------------------------------------------------------------
@@ -358,9 +373,9 @@ run_case 3b_the_app_layer_exception_goes_stale \
   TestAppLayerPairExceptionsStillMatchTheirImports \
   "$VIO_DIR/3b_the_app_layer_exception_goes_stale.py"
 
-run_case 4_handler_calls_the_service_layer \
-  TestHandlerDoesNotCallTheServiceLayer \
-  "$VIO_DIR/4_handler_calls_the_service_layer.py"
+run_case 4_handler_holds_the_composition_root \
+  TestHandlerHoldsOnlyLayersAndSharedPieces \
+  "$VIO_DIR/4_handler_holds_the_composition_root.py"
 
 run_case 4b_the_service_call_exception_goes_stale \
   TestServiceCallExceptionsStillMatchTheirCalls \
@@ -373,6 +388,10 @@ run_case 5_an_error_code_written_outside_internal \
 run_case 6_an_error_code_passed_through_a_variable \
   TestEveryErrorCodeIsAnApierrConstant \
   "$VIO_DIR/6_an_error_code_passed_through_a_variable.py"
+
+run_case 7_a_rule_whose_subject_is_gone \
+  TestAppLayersDoNotImportTheTransportOrTheWiring \
+  "$VIO_DIR/7_a_rule_whose_subject_is_gone.py"
 
 rm -rf "$VIO_DIR"
 restore

@@ -3,7 +3,10 @@ package archtest
 import (
 	"go/ast"
 	"go/token"
+	"os"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,25 +34,58 @@ import (
 // application layer is the part that has no idea HTTP exists, and importing
 // the handler would put gin into it.
 //
-// The service layer is forbidden because it is the wiring: it imports the
-// application layers, so an application layer that imported it back would
-// close a cycle. That is why internal/app/board has an Attachments port and
-// internal/app/task has a Reports port -- the narrow interface a domain
-// borrows through, so the borrowing does not become an import.
+// The composition root is forbidden because it is the wiring: it imports
+// the application layers, so an application layer that imported it back
+// would close a cycle. That is why internal/app/board has an Attachments
+// port and internal/app/task has a Reports port -- the narrow interface a
+// domain borrows through, so the borrowing does not become an import.
+//
+// The composition root used to be called internal/service. It was moved to
+// internal/wire when the attachment domain became an application layer of
+// its own, and the name changed because the name "service" claimed a layer
+// of its own that there no longer was.
+//
+// Every entry here names a package that has to exist. A rule whose subject
+// has been deleted is a rule that has quietly stopped being enforced -- and
+// a check that cannot fail is worse than no check, because it is a promise
+// that is not kept. So the check below refuses to pass when one of these
+// packages is gone: it says the rule is out of date instead of pretending
+// it is satisfied.
 var forbiddenAppImports = map[string]string{
 	"handler": "the HTTP layer is above the application layers: an application layer that imports it would put the transport into the domain",
-	"service": "the service layer is the wiring that imports the application layers: importing it back would close a cycle. Borrow through a narrow port instead.",
+	"wire":    "the composition root is the wiring that imports the application layers: importing it back would close a cycle. Borrow through a narrow port instead.",
 }
 
 // Check 2: an application layer may not import the HTTP layer or the
-// service layer.
+// composition root.
 //
-// The test files are exempt. A test may import the service layer to reuse
+// The test files are exempt. A test may import the composition root to reuse
 // a fixture -- internal/app/board's own tests do exactly that -- and a test
 // may import another application layer to check that the two do not talk to
 // each other. The rule is about the code that ships.
 func TestAppLayersDoNotImportTheTransportOrTheWiring(t *testing.T) {
 	var offenders []string
+
+	// A rule whose subject no longer exists is a rule that is no longer
+	// enforced. It is checked first, so the check cannot pass by having
+	// nothing to say.
+	var missing []string
+	for pkg := range forbiddenAppImports {
+		if !packageExists(pkg) {
+			missing = append(missing, pkg)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		t.Fatalf("these packages are named in forbiddenAppImports but do not exist:\n  %s\n"+
+			"A rule whose subject has been deleted is a rule that has quietly stopped being enforced. "+
+			"This check would go on passing without ever looking at anything, which is worse than no "+
+			"check at all: it is a promise that is not kept.\n"+
+			"Either point the rule at the package that replaced it -- the composition root was called "+
+			"internal/service until the attachment domain moved, and is now internal/wire -- or delete "+
+			"the rule, if the thing it guarded is gone for good.",
+			strings.Join(missing, "\n  "))
+	}
 
 	for _, file := range ParseDir(t, appDir) {
 		for _, imported := range ImportedModulePackages(&file) {
@@ -71,6 +107,15 @@ func TestAppLayersDoNotImportTheTransportOrTheWiring(t *testing.T) {
 			"rather than by importing the other side.",
 			strings.Join(offenders, "\n  "))
 	}
+}
+
+// packageExists reports whether a package directory exists under internal/.
+//
+// The name is the package's directory relative to internal/: "wire" is
+// internal/wire, "handler" is internal/handler.
+func packageExists(pkg string) bool {
+	info, err := os.Stat(filepath.Join(internalDir, pkg))
+	return err == nil && info.IsDir()
 }
 
 // appLayerPair is one recorded exception to the "no application layer
@@ -222,235 +267,293 @@ func TestAppLayerPairExceptionsStillMatchTheirImports(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Check 4: the HTTP layer may not call the service layer directly.
+// Check 4: the Handler may hold application layers and shared
+// infrastructure -- and nothing else.
 //
-// The handler talks to an application layer. The service layer is the
-// wiring, and the one place it is left is the attachment bookkeeping --
-// which is being moved into its own application layer as this is written.
+// The handler talks to an application layer. The composition root -- the
+// package that builds the layers and hands them to each other -- is not one
+// of them: it is the wiring, and a handler that holds it is holding every
+// domain at once.
 //
-// The exceptions below are the calls that are known and being fixed. They
-// are listed by file and line, with the reason and the condition for
-// removing them, so that the check is honest about what it is currently
-// allowing rather than quietly narrowing the rule.
+// The rule is written against the shape of the Handler rather than against
+// the name of one field, because the fields change: the handler used to
+// hold a Service, then an Attachments layer, and the next field to go will
+// be another one. What does not change is that every field of the Handler
+// is either an application layer or a piece of shared infrastructure, and
+// that the composition root is neither.
+//
+// So the check is: every field of the Handler is accounted for. A field
+// that is not an application layer has to be on the allowlist of shared
+// pieces -- the configuration, the event hub, the version string. A field
+// that is neither is a way for the handler to reach a domain without going
+// through that domain's application layer.
+//
+// The exceptions below are the fields that are known and being fixed. They
+// are listed by name with the reason and the condition for removing them,
+// so that the check is honest about what it is currently allowing rather
+// than quietly narrowing the rule.
 // ---------------------------------------------------------------------------
 
-// serviceCallExceptions are the calls from the HTTP layer into the service
-// layer that are known, listed, and being fixed.
+// serviceCallExceptions are the Handler fields that are not application
+// layers and are not on the sharedInfrastructure list, that are known,
+// listed, and being fixed.
 //
-// Each entry carries the file, the line the call is on, and why the
-// exception exists. When the attachment domain moves into
-// internal/app/attachment, the handler will call that layer instead, these
-// two entries go, and the check covers the whole HTTP layer with no
-// exception at all.
-var serviceCallExceptions = map[string]map[int]string{
-	"attachments.go": {
-		33: "the attachment domain has not been moved into an application layer yet. REMOVE THIS EXCEPTION when internal/app/attachment exists and the handler calls it instead of h.Service.SaveAttachment.",
-		70: "the attachment domain has not been moved into an application layer yet. REMOVE THIS EXCEPTION when internal/app/attachment exists and the handler calls it instead of h.Service.OpenAttachment.",
-	},
+// Each entry carries the field name, the file it is declared in, and why
+// the exception exists.
+//
+// The list was not empty for long. It held the Service field the handler
+// used while the attachment domain was still in the wiring, and it went
+// when the attachment domain moved into internal/app/attachment. The
+// self-check below is what noticed: it fails when an exception names a
+// field that is no longer there, so a stale exception cannot sit in the
+// file pretending to be a live one.
+var serviceCallExceptions = map[string]string{}
+
+// sharedInfrastructure are the Handler fields that are not application
+// layers and are allowed to be there.
+//
+// They are the pieces every layer shares: the configuration, the event hub
+// the layers publish through, the version string the build info endpoint
+// answers with. None of them is a domain, and holding one does not let
+// the handler reach a domain without going through that domain's
+// application layer.
+//
+// A field that is neither an application layer nor on this list is
+// reported. That is the whole rule: the Handler holds domains, or it holds
+// nothing that could be mistaken for one.
+var sharedInfrastructure = map[string]string{
+	"Config":     "the configuration, which every layer reads and no layer owns",
+	"Hub":        "the event hub the layers publish through",
+	"AppVersion": "the version string the build info endpoint answers with",
 }
 
-// TestHandlerDoesNotCallTheServiceLayer asserts that the HTTP layer reaches
-// its domains through the application layers, not through the wiring.
+// TestHandlerHoldsOnlyLayersAndSharedPieces asserts that the Handler holds
+// nothing that is not an application layer or a piece of shared
+// infrastructure.
 //
-// The call is found by the receiver, not by the method name: h.Service is a
-// field of the handler, and calling anything on it is a call into the
-// service layer. A call on h.Board or h.Tasks is a call into an application
-// layer, which is exactly what this rule wants.
-func TestHandlerDoesNotCallTheServiceLayer(t *testing.T) {
+// The check is on the fields, not on the calls, because the field is what
+// gives the handler the reach. A handler that holds the composition root
+// can reach any domain in it, whether or not it does so today -- and the
+// call that does it will be written later, by somebody who did not know
+// the field was a way out.
+func TestHandlerHoldsOnlyLayersAndSharedPieces(t *testing.T) {
 	var offenders []string
 
+	layerFields := handlerLayerFields(t)
+
 	for _, file := range ParseDir(t, handlerDir) {
-		name := fileName(file.Path)
-		exceptions := serviceCallExceptions[name]
-
-		ast.Inspect(file.File, func(node ast.Node) bool {
-			decl, ok := node.(*ast.FuncDecl)
-			if !ok {
-				return true
+		for _, field := range handlerStructFields(&file) {
+			if layerFields[field.Name] {
+				continue
 			}
-			// The names that stand for the service layer inside this
-			// function: the handler's own field, and any local variable
-			// it was copied into.
-			//
-			// The copy matters. A handler that writes
-			//
-			//	svc := h.Service
-			//	svc.SaveAttachment(...)
-			//
-			// is calling the service layer just as much as one that writes
-			// h.Service.SaveAttachment(...), and a check that only knows
-			// the second shape is a check with a hole in it.
-			aliases := serviceLayerAliases(decl)
-
-			ast.Inspect(decl.Body, func(node ast.Node) bool {
-				call, ok := node.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				selector, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				// The receiver is either the handler's own field --
-				// h.Service.SaveAttachment -- or a local variable the
-				// service layer was copied into -- svc.SaveAttachment.
-				var through string
-				switch receiver := selector.X.(type) {
-				case *ast.SelectorExpr:
-					outer, ok := receiver.X.(*ast.Ident)
-					if !ok || receiver.Sel.Name != "Service" {
-						return true
-					}
-					if !aliases[outer.Name+".Service"] {
-						return true
-					}
-					through = outer.Name + ".Service"
-				case *ast.Ident:
-					if !aliases[receiver.Name] {
-						return true
-					}
-					through = receiver.Name
-				default:
-					return true
-				}
-				line := file.Fset.Position(call.Pos()).Line
-				if reason, excepted := exceptions[line]; excepted {
-					_ = reason
-					return true
-				}
-				offenders = append(offenders, file.PositionOf(call.Pos())+": the handler calls the service layer through "+through+"."+selector.Sel.Name)
-				return true
-			})
-			return true
-		})
+			if reason, shared := sharedInfrastructure[field.Name]; shared {
+				_ = reason
+				continue
+			}
+			if reason, excepted := serviceCallExceptions[field.Name]; excepted {
+				_ = reason
+				continue
+			}
+			offenders = append(offenders, file.PositionOf(field.Type.Pos())+": the Handler holds "+field.Name+", which is neither an application layer nor shared infrastructure")
+		}
 	}
 
 	if len(offenders) > 0 {
 		sort.Strings(offenders)
-		t.Fatalf("the HTTP layer calls the service layer directly:\n  %s\n"+
-			"The handler is the transport: it parses the request, calls an application layer, and "+
-			"wraps the answer. The service layer is the wiring, and the domains it still holds are "+
-			"on their way into application layers of their own.\n"+
-			"If a call is known to be on its way out, list it in serviceCallExceptions in this file "+
-			"with the line, the reason and the condition for removing it.",
+		t.Fatalf("the Handler holds something that is not an application layer:\n  %s\n"+
+			"The handler holds one field per domain -- the application layer it talks to -- and the "+
+			"shared pieces every layer needs. It must not hold the composition root: that package "+
+			"holds every domain at once, and a handler holding it can reach any of them without "+
+			"going through the layer that owns the rules.\n"+
+			"If a field is known to be on its way out, list it in serviceCallExceptions in this file "+
+			"with the reason and the condition for removing it.",
 			strings.Join(offenders, "\n  "))
 	}
 }
 
-// serviceLayerAliases returns the names that stand for the service layer
-// inside a function.
+// handlerStructFields returns the fields of the Handler struct.
 //
-// The handler's receiver is one of them: h.Service is the field the
-// wiring is reached through. A local variable it was copied into is
-// another: the copy is the same object under another name, and a call
-// through it is a call into the service layer.
-//
-// The copies are found by their right-hand side, so the name a copy is
-// given does not matter -- only what it was copied from does.
-//
-// The result is the set of names a call may be made *through*. It is not
-// the set of names that hold the service layer: h itself is in the first
-// set but not in the second, because h.loadBoard is the handler's own
-// method and not the wiring.
-func serviceLayerAliases(decl *ast.FuncDecl) map[string]bool {
-	aliases := map[string]bool{}
-
-	// The handler's own field, h.Service.
-	if decl.Recv != nil {
-		for _, field := range decl.Recv.List {
-			for _, name := range field.Names {
-				aliases[name.Name+".Service"] = true
+// The Handler is found by its name, not by its position in the file: the
+// package holds other structs -- the request bodies a handler binds -- and
+// they are not what this rule is about.
+func handlerStructFields(file *SourceFile) []structField {
+	var fields []structField
+	ast.Inspect(file.File, func(node ast.Node) bool {
+		decl, ok := node.(*ast.GenDecl)
+		if !ok || decl.Tok != token.TYPE {
+			return true
+		}
+		for _, spec := range decl.Specs {
+			typeSpec, ok := spec.(*ast.TypeSpec)
+			if !ok || typeSpec.Name.Name != "Handler" {
+				continue
 			}
-		}
-	}
-
-	// Local variables copied from one of those.
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		statement, ok := node.(*ast.AssignStmt)
-		if !ok || len(statement.Lhs) != 1 || len(statement.Rhs) != 1 {
-			return true
-		}
-		left, ok := statement.Lhs[0].(*ast.Ident)
-		if !ok {
-			return true
-		}
-		right, ok := statement.Rhs[0].(*ast.SelectorExpr)
-		if !ok || right.Sel.Name != "Service" {
-			return true
-		}
-		outer, ok := right.X.(*ast.Ident)
-		if !ok {
-			return true
-		}
-		if aliases[outer.Name+".Service"] {
-			aliases[left.Name] = true
+			structType, ok := typeSpec.Type.(*ast.StructType)
+			if !ok {
+				continue
+			}
+			for _, field := range structType.Fields.List {
+				for _, name := range field.Names {
+					fields = append(fields, structField{Name: name.Name, Type: field.Type})
+				}
+			}
 		}
 		return true
 	})
-	return aliases
+	return fields
 }
 
-// The exceptions above must not rot. An exception whose line no longer
-// holds the call it was written for is either a line that moved or a
-// violation that came back, and either way it has to be looked at.
-func TestServiceCallExceptionsStillMatchTheirCalls(t *testing.T) {
-	found := map[string]map[int]bool{}
-
+// TestSharedInfrastructureFieldsStillExist keeps the allowlist honest.
+//
+// A shared piece that has been removed is an entry that describes nothing,
+// and an entry that describes nothing is one more thing for the next reader
+// to check.
+func TestSharedInfrastructureFieldsStillExist(t *testing.T) {
+	present := map[string]bool{}
 	for _, file := range ParseDir(t, handlerDir) {
-		name := fileName(file.Path)
-		if _, listed := serviceCallExceptions[name]; !listed {
-			continue
+		for _, field := range handlerStructFields(&file) {
+			present[field.Name] = true
 		}
-		if found[name] == nil {
-			found[name] = map[int]bool{}
+	}
+
+	var missing []string
+	for name := range sharedInfrastructure {
+		if !present[name] {
+			missing = append(missing, name)
 		}
-		ast.Inspect(file.File, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			receiver, ok := selector.X.(*ast.SelectorExpr)
-			if !ok || receiver.Sel.Name != "Service" {
-				return true
-			}
-			outer, ok := receiver.X.(*ast.Ident)
-			if !ok || outer.Name != "h" {
-				return true
-			}
-			found[name][file.Fset.Position(call.Pos()).Line] = true
-			return true
-		})
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		t.Fatalf("these shared-infrastructure fields are on the allowlist but the Handler does not hold them:\n  %s\n"+
+			"Either the field was removed -- in which case delete it from sharedInfrastructure -- "+
+			"or it was renamed, in which case update the list.",
+			strings.Join(missing, "\n  "))
+	}
+}
+
+// TestServiceCallExceptionsStillMatchTheirCalls keeps the exception list
+// honest.
+//
+// An exception whose field no longer exists is either a field that was
+// removed or a violation that came back, and either way it has to be
+// looked at. A stale exception is worse than no exception: it reads like a
+// live permission and protects nothing.
+//
+// This check is what found the Service exception going stale when the
+// attachment domain moved into internal/app/attachment and the handler
+// stopped holding the wiring.
+func TestServiceCallExceptionsStillMatchTheirCalls(t *testing.T) {
+	present := map[string]bool{}
+	for _, file := range ParseDir(t, handlerDir) {
+		for _, field := range handlerStructFields(&file) {
+			present[field.Name] = true
+		}
 	}
 
 	var stale []string
-	for name, lines := range serviceCallExceptions {
-		for line := range lines {
-			if !found[name][line] {
-				stale = append(stale, name+":"+itoa(line))
-			}
-		}
-	}
-	for name, lines := range found {
-		for line := range lines {
-			if _, listed := serviceCallExceptions[name]; !listed {
-				continue
-			}
-			if !lines[line] {
-				continue
-			}
+	for name := range serviceCallExceptions {
+		if !present[name] {
+			stale = append(stale, name)
 		}
 	}
 	if len(stale) > 0 {
 		sort.Strings(stale)
-		t.Fatalf("these service-call exceptions no longer match a call:\n  %s\n"+
-			"The line moved or the call was removed. Either move the exception to the line the call "+
-			"is on now, or delete it -- a call that is gone is not an exception any more.",
+		t.Fatalf("these service-call exceptions name a field the Handler does not hold:\n  %s\n"+
+			"The field was removed or renamed. Either update the exception to the field that is "+
+			"there now, or delete it -- a field that is gone is not an exception any more.",
 			strings.Join(stale, "\n  "))
 	}
+}
+
+// handlerLayerFields returns the names of the Handler's fields that hold an
+// application layer.
+//
+// A field is an application layer when its type is a pointer to a struct
+// from one of the packages under internal/app. The check reads the type
+// from the source, so a field added tomorrow is covered without the list
+// being updated.
+//
+// The handler also holds the configuration and the event hub, which are not
+// application layers and are not domain reach: they are shared pieces.
+func handlerLayerFields(t testingT) map[string]bool {
+	fields := map[string]bool{}
+	qualifiers := readApplicationLayerQualifiers(t)
+
+	for _, file := range ParseDir(t, handlerDir) {
+		for _, field := range structFields(file) {
+			if !isApplicationLayerType(field.Type, qualifiers) {
+				continue
+			}
+			fields[field.Name] = true
+		}
+	}
+	return fields
+}
+
+// isApplicationLayerType reports whether a type expression is a pointer to
+// a struct from one of the application layers.
+//
+// The package the type comes from is read from the file's own imports, so
+// the alias a file gave the package does not matter. A type written as
+// *board.BoardService is an application layer whether the file calls the
+// package "board" or "appboard".
+func isApplicationLayerType(expr ast.Expr, qualifiers map[string]bool) bool {
+	pointer, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	selector, ok := pointer.X.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	qualifier, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	// The qualifier is the name the file imported the package under. The
+	// names that belong to the application layers are the ones the file
+	// imported from internal/app.
+	return qualifier.Name != "" && qualifiers[qualifier.Name]
+}
+
+// applicationLayerQualifiers is the set of names the application layers are
+// imported under.
+//
+// The files under internal/handler import the application layers under
+// their own names -- board, user, dashboard, settings, report, webhook,
+// project, task, attachment -- and the set is read from the imports of the
+// handler package itself, so a domain added later is covered without this
+// list being edited.
+//
+// It is read lazily, inside the test that needs it. A package-level
+// variable would be initialised before the test binary has settled into
+// the package's directory, and the paths would not resolve.
+func readApplicationLayerQualifiers(t testingT) map[string]bool {
+	qualifiers := map[string]bool{}
+
+	for _, file := range ParseDir(t, handlerDir) {
+		for _, imported := range file.File.Imports {
+			value, err := strconv.Unquote(imported.Path.Value)
+			if err != nil {
+				continue
+			}
+			if !strings.HasPrefix(value, modulePath+"/internal/app/") {
+				continue
+			}
+			// An import with no alias is named after the last element of
+			// its path; an aliased one is named after the alias.
+			name := ""
+			if imported.Name != nil {
+				name = imported.Name.Name
+			}
+			if name == "" || name == "_" || name == "." {
+				segments := strings.Split(value, "/")
+				name = segments[len(segments)-1]
+			}
+			qualifiers[name] = true
+		}
+	}
+	return qualifiers
 }
 
 // ---------------------------------------------------------------------------
