@@ -9,9 +9,9 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/db"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -52,8 +52,8 @@ func newConcurrentBoardService(t *testing.T) *boardFixture {
 	hub := sse.NewHub()
 	logger := zap.NewNop()
 	// The application layer borrows the attachment bookkeeping from the
-	// service, exactly as the server wires it.
-	attachments := service.New(database, cfg, hub, logger)
+	// attachment application layer, exactly as the server wires it.
+	attachments := attachment.New(database, cfg, logger)
 	return &boardFixture{BoardService: New(database, hub, logger, attachments), Attachments: attachments}
 }
 

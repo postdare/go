@@ -8,23 +8,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 )
 
 // The attachment bookkeeping is the one part of this package it does not own:
-// the images a card carries are stored by the service and borrowed through the
-// Attachments port. These tests guard that boundary -- what happens to an
-// image when a card is written, and what happens to it when the card goes
-// away -- because a port that is wired the wrong way round loses files
-// quietly, one card at a time.
+// the images a card carries are stored by the attachment application layer and
+// borrowed through the Attachments port. These tests guard that boundary --
+// what happens to an image when a card is written, and what happens to it when
+// the card goes away -- because a port that is wired the wrong way round loses
+// files quietly, one card at a time.
 //
 // They were moved here from internal/service when the issue write path came
 // over, and they are kept: the behaviour they pin is the behaviour the port
 // exists to preserve.
 
 // newAttachmentBoardService builds the application layer over a database that
-// also has the attachment table, with the service wired in as the port.
+// also has the attachment table, with the attachment layer wired in as the
+// port.
 func newAttachmentBoardService(t *testing.T) *boardFixture {
 	t.Helper()
 	svc := newBoardService(t)
@@ -158,7 +159,7 @@ func TestSweepOrphanAttachments(t *testing.T) {
 		}
 	}
 
-	swept, err := svc.Attachments.SweepOrphanAttachments(context.Background(), service.OrphanAttachmentAge)
+	swept, err := svc.Attachments.SweepOrphanAttachments(context.Background(), attachment.OrphanAttachmentAge)
 	if err != nil {
 		t.Fatal(err)
 	}

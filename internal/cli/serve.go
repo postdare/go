@@ -19,11 +19,12 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/db"
 	"github.com/hellodeveye/postdare-go/internal/handler"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
-	"github.com/hellodeveye/postdare-go/internal/service"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
 	"github.com/hellodeveye/postdare-go/internal/webui"
@@ -70,22 +71,22 @@ func Serve(version string) error {
 	}
 
 	hub := sse.NewHub()
-	svc := service.New(database, cfg, hub, logger)
+	srv := wire.New(database, cfg, hub, logger)
 	// The deploy task domain owns the tasks in flight, so reconciling the
 	// ones a restart interrupted and shutting the running ones down are both
 	// the task layer's business.
-	if err := svc.Tasks.ReconcileInterruptedTasks(); err != nil {
+	if err := srv.Tasks.ReconcileInterruptedTasks(); err != nil {
 		return fmt.Errorf("task reconciliation failed: %w", err)
 	}
 	// Images pasted into an issue that was never saved would otherwise pile up
 	// forever. This is a housekeeping pass, not a precondition for serving, so a
 	// failure is logged rather than kept from starting the server.
-	if swept, err := svc.SweepOrphanAttachments(context.Background(), service.OrphanAttachmentAge); err != nil {
+	if swept, err := srv.Attachments.SweepOrphanAttachments(context.Background(), attachment.OrphanAttachmentAge); err != nil {
 		logger.Warn("orphan attachment sweep failed", zap.Error(err))
 	} else if swept > 0 {
 		logger.Info("swept orphan attachments", zap.Int("count", swept))
 	}
-	h := handler.New(database, cfg, svc, hub, version)
+	h := handler.New(srv, version)
 
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
@@ -94,11 +95,11 @@ func Serve(version string) error {
 	registerWebUI(router)
 
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	server := &http.Server{Addr: addr, Handler: router}
+	httpServer := &http.Server{Addr: addr, Handler: router}
 	logger.Info("Postdare Go backend listening", zap.String("addr", addr))
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- server.ListenAndServe()
+		errCh <- httpServer.ListenAndServe()
 	}()
 
 	signalCh := make(chan os.Signal, 1)
@@ -116,10 +117,10 @@ func Serve(version string) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http shutdown failed", zap.Error(err))
 	}
-	if err := svc.Tasks.Shutdown(shutdownCtx); err != nil {
+	if err := srv.Tasks.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("task shutdown timed out", zap.Error(err))
 	}
 	return nil

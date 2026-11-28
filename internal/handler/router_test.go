@@ -6,8 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -19,6 +19,6 @@ func TestRoutesRegisterWithoutConflict(t *testing.T) {
 	database, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	cfg := &config.Config{}
 	hub := sse.NewHub()
-	h := New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "")
+	h := New(wire.New(database, cfg, hub, zap.NewNop()), "")
 	RegisterRoutes(gin.New(), h)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	"github.com/hellodeveye/postdare-go/internal/app/attachment"
 	"github.com/hellodeveye/postdare-go/internal/app/board"
 	"github.com/hellodeveye/postdare-go/internal/app/dashboard"
 	"github.com/hellodeveye/postdare-go/internal/app/project"
@@ -17,15 +18,17 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/middleware"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
 	"github.com/hellodeveye/postdare-go/internal/util"
-	"gorm.io/gorm"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 )
 
 type Handler struct {
-	Config  *config.Config
-	Service *service.Service
+	Config *config.Config
+	// Attachments is the application layer for the attachment domain: the
+	// images an issue carries, the rules about what may be uploaded, and
+	// where the bytes are kept, with no HTTP in them.
+	Attachments *attachment.AttachmentService
 	// Board is the application layer for the board, issue and comment domain:
 	// the business rules and the queries, with no HTTP in them.
 	Board *board.BoardService
@@ -58,25 +61,25 @@ type Handler struct {
 	AppVersion string
 }
 
-// New wires the HTTP layer over the application layers it needs.
+// New wires the HTTP layer over the assembled server.
 //
-// It is the one place that knows how the pieces fit together, so a caller --
-// the server, or a test -- never has to assemble the board application layer
-// by hand and get the attachments wired the wrong way round.
-func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.Hub, appVersion string) *Handler {
+// The layers are built and wired by internal/wire, so a caller -- the
+// command line, or a test -- never has to assemble the board application
+// layer by hand and get the attachments wired the wrong way round.
+func New(srv *wire.Server, appVersion string) *Handler {
 	return &Handler{
-		Config:     cfg,
-		Service:    svc,
-		Board:      board.New(database, hub, svc.Logger, svc),
-		User:       user.New(database),
-		Dashboard:  dashboard.New(database),
-		Settings:   settings.New(database, cfg),
-		Reports:    svc.Reports,
-		Webhooks:   appwebhook.New(database, svc.Logger, svc.Tasks),
-		Project:    project.New(database),
-		Tasks:      svc.Tasks,
-		Hub:        hub,
-		AppVersion: appVersion,
+		Config:      srv.Config,
+		Attachments: srv.Attachments,
+		Board:       srv.Board,
+		User:        srv.User,
+		Dashboard:   srv.Dashboard,
+		Settings:    srv.Settings,
+		Reports:     srv.Reports,
+		Webhooks:    srv.Webhooks,
+		Project:     srv.Project,
+		Tasks:       srv.Tasks,
+		Hub:         srv.Hub,
+		AppVersion:  appVersion,
 	}
 }
 

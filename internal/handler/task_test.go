@@ -9,8 +9,8 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -25,8 +25,8 @@ func TestCancelDeployTaskErrorResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{}
-	svc := service.New(database, cfg, sse.NewHub(), zap.NewNop())
-	h := New(database, cfg, svc, sse.NewHub(), "")
+	srv := wire.New(database, cfg, sse.NewHub(), zap.NewNop())
+	h := New(srv, "")
 	router := gin.New()
 	router.POST("/deploy-tasks/:task_id/cancel", h.CancelDeployTask)
 

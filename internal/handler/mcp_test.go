@@ -13,8 +13,8 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/config"
 	"github.com/hellodeveye/postdare-go/internal/mcp"
 	"github.com/hellodeveye/postdare-go/internal/model"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -47,7 +47,7 @@ func setupMCPRouter(t *testing.T, mutate func(*config.Config)) *gin.Engine {
 	}
 	hub := sse.NewHub()
 	router := gin.New()
-	RegisterRoutes(router, New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, ""))
+	RegisterRoutes(router, New(wire.New(database, cfg, hub, zap.NewNop()), ""))
 	t.Cleanup(func() {
 		if sqlDB, err := database.DB(); err == nil {
 			_ = sqlDB.Close()

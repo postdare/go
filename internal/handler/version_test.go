@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/hellodeveye/postdare-go/internal/config"
-	"github.com/hellodeveye/postdare-go/internal/service"
 	"github.com/hellodeveye/postdare-go/internal/sse"
+	"github.com/hellodeveye/postdare-go/internal/wire"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -38,7 +38,7 @@ func TestVersionEndpointAnswersFlat(t *testing.T) {
 	cfg := &config.Config{}
 	hub := sse.NewHub()
 	router := gin.New()
-	RegisterRoutes(router, New(database, cfg, service.New(database, cfg, hub, zap.NewNop()), hub, "1.2.3"))
+	RegisterRoutes(router, New(wire.New(database, cfg, hub, zap.NewNop()), "1.2.3"))
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/version", nil))
