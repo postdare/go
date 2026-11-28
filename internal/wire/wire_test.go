@@ -61,6 +61,9 @@ func TestLayersAreWiredToEachOther(t *testing.T) {
 	if srv.Reports.Stages != srv.Tasks {
 		t.Fatal("the report layer does not record its capture on a deploy stage")
 	}
+	if srv.Reports.Deploy != srv.Tasks {
+		t.Fatal("the report layer does not ask the deploy what commits it covers")
+	}
 	if srv.Board.Attachments != srv.Attachments {
 		t.Fatal("the board layer does not borrow the attachment bookkeeping")
 	}

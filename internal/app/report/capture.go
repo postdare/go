@@ -63,7 +63,10 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 		_ = s.Stages.SaveStage(context.Background(), stage)
 	}
 
-	base, target := reportCommitRange(*task)
+	base, target, err := s.commitRange(*task)
+	if err != nil {
+		return err
+	}
 	report := model.Report{
 		Type:           reportType,
 		ProjectID:      project.ID,
@@ -103,7 +106,11 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 	}
 
 	runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "report capture started")
-	raw, err := s.Runner.RunCapture(ctx, task.ID, name, command, StageCommandEnv(project, *task), maxReportOutputBytes)
+	env, err := s.commandEnv(project, *task)
+	if err != nil {
+		return fail(err)
+	}
+	raw, err := s.Runner.RunCapture(ctx, task.ID, name, command, env, maxReportOutputBytes)
 	if err != nil {
 		return fail(err)
 	}
@@ -205,24 +212,30 @@ func validateCapturedReport(report capturedReport, reportType string) error {
 	return nil
 }
 
-func reportCommitRange(task model.DeployTask) (string, string) {
-	if task.TriggerType == model.TriggerWebhook {
-		return strings.TrimSpace(task.BeforeCommitID), strings.TrimSpace(task.CommitID)
+// commitRange is the range of commits the capture reports on.
+//
+// The deploy owns the rule -- the commit ids are columns of the deploy's own
+// row -- so it is asked for through the port rather than computed here. A
+// report layer with no deploy to ask cannot say what it covers, so it says
+// so rather than guessing.
+func (s *ReportService) commitRange(task model.DeployTask) (string, string, error) {
+	if s.Deploy == nil {
+		return "", "", fmt.Errorf("the report layer has no deploy to ask for the commit range")
 	}
-	return "HEAD^", "HEAD"
+	base, target := s.Deploy.CommitRange(task)
+	return base, target, nil
 }
 
-// StageCommandEnv is injected into every command stage so scripts can locate
-// the project checkout and the commit range the task is deploying.
-func StageCommandEnv(project model.Project, task model.DeployTask) map[string]string {
-	base, target := reportCommitRange(task)
-	return map[string]string{
-		"POSTDARE_TASK_ID":          strconv.FormatUint(task.ID, 10),
-		"POSTDARE_TRIGGER_TYPE":     task.TriggerType,
-		"POSTDARE_PROJECT_DIR":      project.AppDir,
-		"POSTDARE_COMMIT_ID":        target,
-		"POSTDARE_BEFORE_COMMIT_ID": base,
+// commandEnv is the environment the capture's command runs with.
+//
+// It is the same environment the deploy runs its own command stages with, so
+// a capture script and a deploy script see the same task. The deploy owns it,
+// so it is asked for through the port.
+func (s *ReportService) commandEnv(project model.Project, task model.DeployTask) (map[string]string, error) {
+	if s.Deploy == nil {
+		return nil, fmt.Errorf("the report layer has no deploy to ask for the command environment")
 	}
+	return s.Deploy.CommandEnv(project, task), nil
 }
 
 // validCommit rejects both an empty commit id and the all-zero sha that Git

@@ -331,38 +331,24 @@ type appLayerPair struct {
 // appLayerPairExceptions are the application-layer pairs that do import one
 // another, each with the reason and the condition for removing it.
 //
-// There is one at the moment, and it is a real finding rather than a
-// deliberate design: internal/app/task imports internal/app/report for one
-// exported function, report.StageCommandEnv.
+// There are none at the moment.
 //
-// The dependency the two layers are supposed to share -- the report capture
-// running as a deploy stage -- does run through a port: internal/app/task
-// declares the Reports interface, and internal/app/report implements it
-// without importing task. That half is right. What is left is the compile
-// time import for report.StageCommandEnv, the function that builds the
-// environment a stage's command runs with. It is a plain exported function
-// rather than something behind a port, so the import is real.
+// There was one: internal/app/task imported internal/app/report for one
+// exported function, report.StageCommandEnv -- the environment a deploy
+// stage's command runs with. The function belonged to neither domain alone,
+// and the report layer had ended up owning it, so the task layer had to
+// import the report layer to build its own deploy environment.
 //
-// The dependency is one-way -- report does not import task -- so there is
-// no cycle today. The rule is still worth keeping, because a second
-// compile-time import in the other direction would close one.
+// The function now belongs to the task layer, which owns the commit ids the
+// environment is built from, and the report layer asks for it through a
+// port -- the way it already asks the task layer to open a deploy stage.
+// So the two layers no longer import one another, and this list is empty.
 //
-// The exception is recorded rather than the rule being relaxed: a rule that
-// is quietly weakened is not a rule.
-var appLayerPairExceptions = []appLayerPair{
-	{
-		From: "app/task",
-		To:   "app/report",
-		File: "internal/app/task/stage.go",
-		Reason: "task/stage.go calls report.StageCommandEnv to build the environment a deploy " +
-			"stage's command runs with. The function is exported from the report layer but " +
-			"belongs to neither domain alone -- it is the contract between a stage and the " +
-			"command it runs.",
-		RemoveWhen: "move StageCommandEnv out of the report layer into a package both domains " +
-			"may depend on -- internal/model, or a small package of its own -- so that task " +
-			"reaches it without importing report. Then delete this entry.",
-	},
-}
+// The list is kept rather than deleted: a rule whose subject is gone is a
+// rule that has quietly stopped being enforced, and the check below reads
+// this list to make sure that an exception recorded here still matches an
+// import that exists.
+var appLayerPairExceptions = []appLayerPair{}
 
 // appLayerPairAllowed reports whether a pair of application layers is
 // allowed to import each other, and why.

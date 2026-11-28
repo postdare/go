@@ -36,6 +36,23 @@ type Stages interface {
 	SaveStage(ctx context.Context, stage model.DeployTaskStage) error
 }
 
+// Deploy is the deploy a report capture is recorded against.
+//
+// A report says what a deploy changed, so it needs two things the deploy
+// owns: the range of commits the deploy covers, and the environment the
+// deploy's own command stages run with. Both are asked for through this
+// port rather than imported, because the deploy owns them -- the commit ids
+// are columns of the deploy's own row, and the environment is what a deploy
+// stage is run with.
+//
+// The port is declared on this side, so the dependency runs one way: the
+// report layer asks, and the deploy layer answers without importing the
+// report layer.
+type Deploy interface {
+	CommitRange(task model.DeployTask) (string, string)
+	CommandEnv(project model.Project, task model.DeployTask) map[string]string
+}
+
 // ReportService holds the queries and the rules that decide what a report
 // looks like, how it is captured and who may read it. It is the one place
 // that knows how a report is put together.
@@ -45,17 +62,23 @@ type ReportService struct {
 	Runner runner.CommandRunner
 	Hub    *sse.Hub
 	Stages Stages
+	// Deploy is the deploy the captures are recorded against. It answers
+	// what commits the deploy covers and what environment its command
+	// stages run with.
+	Deploy Deploy
 }
 
 // New builds the application layer over a database, the configuration the
 // share tokens are derived from, the runner that captures a report, the hub
-// its log lines go to and the deploy-stage bookkeeping it borrows.
-func New(database *gorm.DB, cfg *config.Config, cmdRunner runner.CommandRunner, hub *sse.Hub, stages Stages) *ReportService {
+// its log lines go to, the deploy-stage bookkeeping it borrows and the deploy
+// it records its captures against.
+func New(database *gorm.DB, cfg *config.Config, cmdRunner runner.CommandRunner, hub *sse.Hub, stages Stages, deploy Deploy) *ReportService {
 	return &ReportService{
 		DB:     database,
 		Config: cfg,
 		Runner: cmdRunner,
 		Hub:    hub,
 		Stages: stages,
+		Deploy: deploy,
 	}
 }

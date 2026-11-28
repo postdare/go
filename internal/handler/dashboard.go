@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/hellodeveye/postdare-go/internal/apierr"
+	appproject "github.com/hellodeveye/postdare-go/internal/app/project"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
 
@@ -22,7 +23,7 @@ func (h *Handler) DashboardSummary(c *gin.Context) {
 		"today_success_total": summary.TodaySuccessTotal,
 		"today_failed_total":  summary.TodayFailedTotal,
 		"success_rate":        summary.SuccessRate,
-		"recent_failed_tasks": maskTasks(summary.RecentFailedTasks),
+		"recent_failed_tasks": appproject.MaskTasks(summary.RecentFailedTasks),
 	})
 }
 
@@ -38,5 +39,5 @@ func (h *Handler) DashboardRecentDeployTasks(c *gin.Context) {
 		util.Error(c, http.StatusInternalServerError, apierr.RECENT_TASKS_FAILED, "Failed to load recent deploy tasks", nil)
 		return
 	}
-	util.OK(c, maskTasks(tasks))
+	util.OK(c, appproject.MaskTasks(tasks))
 }

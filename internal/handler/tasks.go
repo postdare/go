@@ -57,7 +57,7 @@ func (h *Handler) ListDeployTasks(c *gin.Context) {
 		util.Error(c, http.StatusInternalServerError, apierr.DEPLOY_TASK_LIST_FAILED, "Failed to list deploy tasks", nil)
 		return
 	}
-	util.List(c, maskTasks(result.Tasks), util.Pagination{Page: page, PageSize: pageSize, Total: result.Total})
+	util.List(c, appproject.MaskTasks(result.Tasks), util.Pagination{Page: page, PageSize: pageSize, Total: result.Total})
 }
 
 // GetDeployTask returns one deploy task.
@@ -71,7 +71,7 @@ func (h *Handler) GetDeployTask(c *gin.Context) {
 		util.Error(c, http.StatusNotFound, apierr.DEPLOY_TASK_NOT_FOUND, "Deploy task not found", nil)
 		return
 	}
-	util.OK(c, maskTask(*row))
+	util.OK(c, appproject.MaskTask(*row))
 }
 
 // GetDeployTaskStages returns the stages of one deploy task.
@@ -145,25 +145,4 @@ func (h *Handler) loadTask(c *gin.Context) (model.DeployTask, bool) {
 		return model.DeployTask{}, false
 	}
 	return *row, true
-}
-
-// maskTasks masks the project each task carries.
-//
-// A task holds no secret of its own; the project it belongs to does, and a
-// list of deploys is not a reason to hand that secret out.
-func maskTasks(tasks []model.DeployTask) []model.DeployTask {
-	out := make([]model.DeployTask, len(tasks))
-	for i, task := range tasks {
-		out[i] = maskTask(task)
-	}
-	return out
-}
-
-// maskTask masks the project a task carries.
-func maskTask(task model.DeployTask) model.DeployTask {
-	if task.Project != nil {
-		masked := appproject.MaskProject(*task.Project)
-		task.Project = &masked
-	}
-	return task
 }

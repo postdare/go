@@ -18,6 +18,31 @@ func MaskProjects(projects []model.Project) []model.Project {
 	return out
 }
 
+// MaskTasks masks the project each deploy task carries.
+//
+// A task holds no secret of its own; the project it belongs to does, and a
+// list of deploys is not a reason to hand that secret out. So the rule is the
+// project's rule, and it is applied here: every way a project reaches the
+// wire -- on its own, or inside a task -- is masked by this package.
+func MaskTasks(tasks []model.DeployTask) []model.DeployTask {
+	out := make([]model.DeployTask, len(tasks))
+	for i, task := range tasks {
+		out[i] = MaskTask(task)
+	}
+	return out
+}
+
+// MaskTask masks the project a deploy task carries.
+//
+// A task that carries no project is left alone: there is nothing to mask.
+func MaskTask(task model.DeployTask) model.DeployTask {
+	if task.Project != nil {
+		masked := MaskProject(*task.Project)
+		task.Project = &masked
+	}
+	return task
+}
+
 // MaskProject masks the secrets a project holds.
 //
 // The webhook secret and the outbound webhook stage's URL are both things

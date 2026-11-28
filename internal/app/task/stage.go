@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/runner"
 )
@@ -48,7 +47,7 @@ func (s *TaskService) runCommandStage(ctx context.Context, project model.Project
 		return stageOK, nil
 	}
 	runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "stage started")
-	runErr := s.Runner.RunWithEnv(ctx, task.ID, name, command, stageCommandEnv(project, *task))
+	runErr := s.Runner.RunWithEnv(ctx, task.ID, name, command, s.CommandEnv(project, *task))
 	now := time.Now()
 	stage.FinishedAt = &now
 	if runErr != nil {
@@ -177,15 +176,6 @@ func (s *TaskService) runReportCommandStage(ctx context.Context, project model.P
 		s.Reports.RunReportCommandStage(ctx, project, task, name, command, reportType)
 	}
 	return stageOK, nil
-}
-
-// stageCommandEnv is injected into every command stage so scripts can locate
-// the project checkout and the commit range the task is deploying.
-//
-// It is the same environment the report capture runs its command with, so a
-// capture script and a deploy script see the same task.
-func stageCommandEnv(project model.Project, task model.DeployTask) map[string]string {
-	return report.StageCommandEnv(project, task)
 }
 
 // commandStageConfig reads the configuration of a command stage.
