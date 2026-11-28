@@ -1,4 +1,4 @@
-package service
+package task
 
 import (
 	"context"
@@ -12,7 +12,12 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/runner"
 )
 
-func (s *Service) runHealthCheckStage(ctx context.Context, task *model.DeployTask, name string, healthURL string) (stageOutcome, error) {
+// runHealthCheckStage waits for the deployed service to answer.
+//
+// The check is retried, because a service that has just been deployed is
+// often not listening yet: five attempts, three seconds apart. A cancel
+// during the wait ends the stage at once rather than waiting out the retries.
+func (s *TaskService) runHealthCheckStage(ctx context.Context, task *model.DeployTask, name string, healthURL string) (stageOutcome, error) {
 	if s.isCanceled(ctx, task.ID) {
 		return stageCanceled, nil
 	}
@@ -84,14 +89,20 @@ func (s *Service) runHealthCheckStage(ctx context.Context, task *model.DeployTas
 	return stageFailed, fmt.Errorf("health check failed: %w", lastErr)
 }
 
-func (s *Service) healthCheckCanceled(ctx context.Context, taskID uint64, err error) bool {
+// healthCheckCanceled reports whether a health check was cut short by a cancel.
+//
+// Both the context and the task's own status are consulted: a cancel that
+// arrived while the request was in flight shows up in one of them, and
+// neither alone is enough.
+func (s *TaskService) healthCheckCanceled(ctx context.Context, taskID uint64, err error) bool {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return true
 	}
 	return s.isCanceled(context.Background(), taskID)
 }
 
-func (s *Service) markHealthCheckCanceled(ctx context.Context, task *model.DeployTask, stage *model.DeployTaskStage) bool {
+// markHealthCheckCanceled closes a stage that a cancel interrupted.
+func (s *TaskService) markHealthCheckCanceled(ctx context.Context, task *model.DeployTask, stage *model.DeployTaskStage) bool {
 	if !s.healthCheckCanceled(ctx, task.ID, nil) {
 		return false
 	}
@@ -99,7 +110,8 @@ func (s *Service) markHealthCheckCanceled(ctx context.Context, task *model.Deplo
 	return true
 }
 
-func (s *Service) markCanceledStage(stage *model.DeployTaskStage) {
+// markCanceledStage records a stage that was cut short by a cancel.
+func (s *TaskService) markCanceledStage(stage *model.DeployTaskStage) {
 	now := time.Now()
 	exit := 1
 	stage.Status = model.StageFailed

@@ -11,6 +11,7 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/app/project"
 	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/app/settings"
+	"github.com/hellodeveye/postdare-go/internal/app/task"
 	"github.com/hellodeveye/postdare-go/internal/app/user"
 	appwebhook "github.com/hellodeveye/postdare-go/internal/app/webhook"
 	"github.com/hellodeveye/postdare-go/internal/config"
@@ -49,7 +50,11 @@ type Handler struct {
 	// Project is the application layer for the project domain: the rules that
 	// decide what a project may look like, and the transaction that retires
 	// one.
-	Project    *project.ProjectService
+	Project *project.ProjectService
+	// Tasks is the application layer for the deploy task domain: the queries
+	// that read a task, the rules that decide what it may do next, and the
+	// pipeline that runs one to its end.
+	Tasks      *task.TaskService
 	Hub        *sse.Hub
 	AppVersion string
 }
@@ -69,8 +74,9 @@ func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.H
 		Dashboard:  dashboard.New(database),
 		Settings:   settings.New(database, cfg),
 		Reports:    svc.Reports,
-		Webhooks:   appwebhook.New(database, svc.Logger, svc),
+		Webhooks:   appwebhook.New(database, svc.Logger, svc.Tasks),
 		Project:    project.New(database),
+		Tasks:      svc.Tasks,
 		Hub:        hub,
 		AppVersion: appVersion,
 	}

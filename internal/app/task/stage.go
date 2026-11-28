@@ -1,4 +1,4 @@
-package service
+package task
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hellodeveye/postdare-go/internal/app/report"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/runner"
 )
@@ -25,7 +26,7 @@ const (
 // runCommandStage executes one shell-command stage and records its DeployTaskStage row.
 // It never mutates task-level status; on failure it returns the underlying error
 // so the caller can surface it via failTask when appropriate.
-func (s *Service) runCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, command string) (stageOutcome, error) {
+func (s *TaskService) runCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, command string) (stageOutcome, error) {
 	if s.isCanceled(ctx, task.ID) {
 		return stageCanceled, nil
 	}
@@ -62,7 +63,7 @@ func (s *Service) runCommandStage(ctx context.Context, project model.Project, ta
 
 // executeCommandStage runs a stage and applies the default "fail the whole task on
 // error" behavior. Used by the rollback path, which has no per-stage error policy.
-func (s *Service) executeCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, command string) bool {
+func (s *TaskService) executeCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, command string) bool {
 	switch outcome, err := s.runCommandStage(ctx, project, task, name, command); outcome {
 	case stageOK:
 		return true
@@ -80,10 +81,16 @@ func DeployStages(project model.Project) []model.ProjectStage {
 	return project.Stages
 }
 
+// shouldRunInMainFlow reports whether a stage belongs to the deploy itself.
+//
+// A stage with a run_when policy is deferred: it runs after the deploy has
+// reached a terminal state, not as a step of it.
 func shouldRunInMainFlow(stage model.ProjectStage) bool {
 	return stage.Enabled && strings.TrimSpace(stage.RunWhen) == ""
 }
 
+// shouldRunDeferred reports whether a deferred stage runs after the deploy
+// reached the given terminal status.
 func shouldRunDeferred(stage model.ProjectStage, terminalStatus string) bool {
 	if !stage.Enabled {
 		return false
@@ -100,7 +107,9 @@ func shouldRunDeferred(stage model.ProjectStage, terminalStatus string) bool {
 	}
 }
 
-func (s *Service) executeDeferredStages(ctx context.Context, project model.Project, task *model.DeployTask) {
+// executeDeferredStages runs the stages that were deferred to the end of the
+// deploy, in the order they were configured.
+func (s *TaskService) executeDeferredStages(ctx context.Context, project model.Project, task *model.DeployTask) {
 	for _, stage := range DeployStages(project) {
 		if !shouldRunDeferred(stage, task.Status) {
 			continue
@@ -115,7 +124,8 @@ func (s *Service) executeDeferredStages(ctx context.Context, project model.Proje
 	}
 }
 
-func (s *Service) runProjectStage(ctx context.Context, project model.Project, task *model.DeployTask, stage model.ProjectStage) (stageOutcome, error) {
+// runProjectStage runs one stage of the project's pipeline, by its type.
+func (s *TaskService) runProjectStage(ctx context.Context, project model.Project, task *model.DeployTask, stage model.ProjectStage) (stageOutcome, error) {
 	switch stage.Type {
 	case model.ProjectStageTypeCommand:
 		cfg, err := commandStageConfig(stage)
@@ -143,6 +153,28 @@ func (s *Service) runProjectStage(ctx context.Context, project model.Project, ta
 	}
 }
 
+// runReportCommandStage runs a command stage whose stdout is a structured report.
+//
+// The capture itself belongs to the report application layer: a report is an
+// artifact of the deploy and never a gate on it, so a failed capture leaves
+// the deploy outcome alone.
+func (s *TaskService) runReportCommandStage(ctx context.Context, project model.Project, task *model.DeployTask, name, command, reportType string) (stageOutcome, error) {
+	if s.Reports != nil {
+		s.Reports.RunReportCommandStage(ctx, project, task, name, command, reportType)
+	}
+	return stageOK, nil
+}
+
+// stageCommandEnv is injected into every command stage so scripts can locate
+// the project checkout and the commit range the task is deploying.
+//
+// It is the same environment the report capture runs its command with, so a
+// capture script and a deploy script see the same task.
+func stageCommandEnv(project model.Project, task model.DeployTask) map[string]string {
+	return report.StageCommandEnv(project, task)
+}
+
+// commandStageConfig reads the configuration of a command stage.
 func commandStageConfig(stage model.ProjectStage) (model.CommandStageConfig, error) {
 	var cfg model.CommandStageConfig
 	if err := decodeStageConfig(stage, &cfg); err != nil {
@@ -151,6 +183,7 @@ func commandStageConfig(stage model.ProjectStage) (model.CommandStageConfig, err
 	return cfg, nil
 }
 
+// healthCheckStageConfig reads the configuration of a health check stage.
 func healthCheckStageConfig(stage model.ProjectStage) (model.HealthCheckStageConfig, error) {
 	var cfg model.HealthCheckStageConfig
 	if err := decodeStageConfig(stage, &cfg); err != nil {
@@ -159,6 +192,7 @@ func healthCheckStageConfig(stage model.ProjectStage) (model.HealthCheckStageCon
 	return cfg, nil
 }
 
+// outboundWebhookStageConfig reads the configuration of an outbound webhook stage.
 func outboundWebhookStageConfig(stage model.ProjectStage) (model.OutboundWebhookStageConfig, error) {
 	var cfg model.OutboundWebhookStageConfig
 	if err := decodeStageConfig(stage, &cfg); err != nil {
@@ -167,6 +201,7 @@ func outboundWebhookStageConfig(stage model.ProjectStage) (model.OutboundWebhook
 	return cfg, nil
 }
 
+// decodeStageConfig reads a stage's configuration blob.
 func decodeStageConfig(stage model.ProjectStage, out interface{}) error {
 	if len(stage.Config) == 0 {
 		return nil
@@ -177,7 +212,8 @@ func decodeStageConfig(stage model.ProjectStage, out interface{}) error {
 	return nil
 }
 
-func (s *Service) startStage(ctx context.Context, task *model.DeployTask, name string) model.DeployTaskStage {
+// startStage opens a deploy stage and records it as the task's current stage.
+func (s *TaskService) startStage(ctx context.Context, task *model.DeployTask, name string) model.DeployTaskStage {
 	now := time.Now()
 	task.CurrentStage = name
 	_ = s.DB.WithContext(ctx).Model(task).Updates(map[string]interface{}{
@@ -196,11 +232,12 @@ func (s *Service) startStage(ctx context.Context, task *model.DeployTask, name s
 // StartStage opens a deploy stage. It is the port the report application layer
 // borrows: the report capture is recorded on a deploy stage, and it does not
 // own the stage rows.
-func (s *Service) StartStage(ctx context.Context, task *model.DeployTask, name string) model.DeployTaskStage {
+func (s *TaskService) StartStage(ctx context.Context, task *model.DeployTask, name string) model.DeployTaskStage {
 	return s.startStage(ctx, task, name)
 }
 
-// SaveStage stores how a deploy stage ended.
-func (s *Service) SaveStage(ctx context.Context, stage model.DeployTaskStage) error {
+// SaveStage stores how a deploy stage ended. It is the other half of the port
+// the report application layer borrows.
+func (s *TaskService) SaveStage(ctx context.Context, stage model.DeployTaskStage) error {
 	return s.DB.WithContext(ctx).Save(&stage).Error
 }

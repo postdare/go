@@ -71,7 +71,10 @@ func Serve(version string) error {
 
 	hub := sse.NewHub()
 	svc := service.New(database, cfg, hub, logger)
-	if err := svc.ReconcileInterruptedTasks(); err != nil {
+	// The deploy task domain owns the tasks in flight, so reconciling the
+	// ones a restart interrupted and shutting the running ones down are both
+	// the task layer's business.
+	if err := svc.Tasks.ReconcileInterruptedTasks(); err != nil {
 		return fmt.Errorf("task reconciliation failed: %w", err)
 	}
 	// Images pasted into an issue that was never saved would otherwise pile up
@@ -116,7 +119,7 @@ func Serve(version string) error {
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http shutdown failed", zap.Error(err))
 	}
-	if err := svc.Shutdown(shutdownCtx); err != nil {
+	if err := svc.Tasks.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("task shutdown timed out", zap.Error(err))
 	}
 	return nil

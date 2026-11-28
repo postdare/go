@@ -1,4 +1,4 @@
-package service
+package task
 
 import (
 	"context"
@@ -129,7 +129,7 @@ func TestCanceledDeployDoesNotSendFailureNotification(t *testing.T) {
 // indistinguishable from one that started late. A test that cannot tell
 // "it did not happen" from "it happened" is a test that passes for the
 // wrong reason.
-func waitForTaskStatus(t *testing.T, svc *Service, taskID uint64, status string, timeout time.Duration) bool {
+func waitForTaskStatus(t *testing.T, svc *TaskService, taskID uint64, status string, timeout time.Duration) bool {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {

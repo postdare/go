@@ -1,9 +1,12 @@
-package service
+package task
 
 import (
 	"strings"
 )
 
+// FailureAnalysis is what the console says about a deploy that failed: the
+// pattern it recognised in the log, the causes that pattern points at, and
+// what to check next.
 type FailureAnalysis struct {
 	Summary          string   `json:"summary"`
 	FailedStage      string   `json:"failed_stage"`
@@ -11,6 +14,12 @@ type FailureAnalysis struct {
 	SuggestedActions []string `json:"suggested_actions"`
 }
 
+// AnalyzeFailureLog reads a failed deploy's log and says what it recognises.
+//
+// The rules are a lookup, not a diagnosis: each pattern names a cause worth
+// checking and an action that would confirm it. A log that matches nothing
+// still gets the two general actions, because "I do not recognise this" is
+// an answer, and an empty list is not.
 func AnalyzeFailureLog(failedStage string, logText string) FailureAnalysis {
 	lower := strings.ToLower(logText)
 	analysis := FailureAnalysis{
