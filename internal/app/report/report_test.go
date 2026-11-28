@@ -213,7 +213,7 @@ func TestSaveReportPreservesShareState(t *testing.T) {
 	}
 
 	recaptured := model.Report{Type: model.ReportTypeAIReview, ProjectID: 1, TaskID: 7, Status: model.ReportSuccess, Summary: "second run"}
-	if err := svc.SaveReport(context.Background(), &recaptured); err != nil {
+	if err := svc.saveReport(context.Background(), &recaptured); err != nil {
 		t.Fatal(err)
 	}
 	_, afterSave, err := svc.EnsureReportShare(context.Background(), row.ID)

@@ -34,10 +34,10 @@ func (s *BoardService) ListIssueComments(ctx context.Context, issueID uint64) ([
 	return comments, nil
 }
 
-// CountIssueComments returns how many comments each of the given issues has, so
+// countIssueComments returns how many comments each of the given issues has, so
 // a board can render the count on every card with one query instead of one per
 // card. Issues with no comments are absent from the map rather than zero.
-func (s *BoardService) CountIssueComments(ctx context.Context, issueIDs []uint64) map[uint64]int {
+func (s *BoardService) countIssueComments(ctx context.Context, issueIDs []uint64) map[uint64]int {
 	counts := map[uint64]int{}
 	if len(issueIDs) == 0 {
 		return counts

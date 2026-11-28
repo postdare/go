@@ -90,10 +90,10 @@ func (s *ProjectService) UpdateProject(ctx context.Context, project *model.Proje
 	updates := map[string]interface{}{}
 	stagesChanged := false
 	for key, value := range payload {
-		if !projectFieldNames[key] {
+		if !projectFieldAllowed(key) {
 			continue
 		}
-		if key == "webhook_secret" && IsMaskedValue(value) {
+		if key == "webhook_secret" && isMaskedValue(value) {
 			continue
 		}
 		if err := applyProjectUpdate(project, key, value); err != nil {

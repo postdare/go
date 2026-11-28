@@ -88,7 +88,7 @@ func (s *WebhookService) LoadEvent(ctx context.Context, id uint64) (*model.Webho
 	return &event, nil
 }
 
-// RecordEvent writes down a webhook that arrived.
+// recordEvent writes down a webhook that arrived.
 //
 // The record is what an operator reads when a push did not do what it was
 // supposed to, so the signature's verdict is kept on it: an event that was
@@ -98,7 +98,7 @@ func (s *WebhookService) LoadEvent(ctx context.Context, id uint64) (*model.Webho
 // A failure to write is reported but not fatal: the push has already been
 // decided upon, and losing the audit trail is not a reason to lose the
 // deployment.
-func (s *WebhookService) RecordEvent(ctx context.Context, event *model.WebhookEvent) error {
+func (s *WebhookService) recordEvent(ctx context.Context, event *model.WebhookEvent) error {
 	if err := s.DB.WithContext(ctx).Create(event).Error; err != nil {
 		s.Logger.Warn("record webhook event failed", zap.Error(err))
 		return err
@@ -183,17 +183,17 @@ func (s *WebhookService) HandlePush(ctx context.Context, in Incoming) (*Decision
 	}
 	if ignored != "" {
 		dbEvent.IgnoredReason = ignored
-		_ = s.RecordEvent(ctx, dbEvent)
+		_ = s.recordEvent(ctx, dbEvent)
 		return &Decision{Handled: false, IgnoredReason: ignored, Event: dbEvent}, nil
 	}
 
 	task, err := s.Deploys.CreateDeployTask(ctx, *project, model.TriggerWebhook, ev)
 	if err != nil {
 		dbEvent.IgnoredReason = err.Error()
-		_ = s.RecordEvent(ctx, dbEvent)
+		_ = s.recordEvent(ctx, dbEvent)
 		return nil, err
 	}
 	dbEvent.Handled = true
-	_ = s.RecordEvent(ctx, dbEvent)
+	_ = s.recordEvent(ctx, dbEvent)
 	return &Decision{Handled: true, Event: dbEvent, Task: task}, nil
 }

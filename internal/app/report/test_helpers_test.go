@@ -53,6 +53,6 @@ func newTestReportService(t *testing.T) (*ReportService, *stageRecorder) {
 	hub := sse.NewHub()
 	logger := zap.NewNop()
 	recorder := &stageRecorder{}
-	svc := New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, logger, recorder)
+	svc := New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, recorder)
 	return svc, recorder
 }

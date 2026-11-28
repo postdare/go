@@ -80,7 +80,7 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 	// the deploy log, then closes the stage.
 	fail := func(err error) error {
 		report.ErrorMessage = err.Error()
-		_ = s.SaveReport(context.Background(), &report)
+		_ = s.saveReport(context.Background(), &report)
 		finish(model.StageFailed, err)
 		runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "report capture failed: "+err.Error())
 		return nil
@@ -90,7 +90,7 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 		report.Status = model.ReportSkipped
 		report.Conclusion = "skipped"
 		report.Summary = "Report is skipped for rollback tasks."
-		_ = s.SaveReport(context.Background(), &report)
+		_ = s.saveReport(context.Background(), &report)
 		finish(model.StageSkipped, nil)
 		runner.AppendLog(task.LogFile, s.Hub, task.ID, name, "report skipped for rollback task")
 		return nil
@@ -128,7 +128,7 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 	if report.Status == model.ReportFailed && report.ErrorMessage == "" {
 		report.ErrorMessage = "the report command reported a failure"
 	}
-	if err := s.SaveReport(context.Background(), &report); err != nil {
+	if err := s.saveReport(context.Background(), &report); err != nil {
 		finish(model.StageFailed, err)
 		return nil
 	}
@@ -144,12 +144,12 @@ func (s *ReportService) RunReportCommandStage(ctx context.Context, project model
 	return nil
 }
 
-// SaveReport stores a report, replacing the one a previous capture of the same
+// saveReport stores a report, replacing the one a previous capture of the same
 // task and type left behind.
 //
 // The share state is carried over: re-capturing a report must not break a
 // link that was already handed out.
-func (s *ReportService) SaveReport(ctx context.Context, report *model.Report) error {
+func (s *ReportService) saveReport(ctx context.Context, report *model.Report) error {
 	var existing model.Report
 	err := s.DB.WithContext(ctx).Where("task_id = ? AND type = ?", report.TaskID, report.Type).First(&existing).Error
 	if err == nil {

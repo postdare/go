@@ -100,7 +100,7 @@ func (s *BoardService) IssueResponse(ctx context.Context, board model.Board, iss
 	for _, issue := range issues {
 		issueIDs = append(issueIDs, issue.ID)
 	}
-	commentCounts := s.CountIssueComments(ctx, issueIDs)
+	commentCounts := s.countIssueComments(ctx, issueIDs)
 	for _, issue := range issues {
 		if issue.Labels == nil {
 			issue.Labels = []string{}
@@ -377,8 +377,8 @@ func (s *BoardService) BindIssueAttachments(ctx context.Context, issueID uint64,
 	s.Attachments.BindAttachments(ctx, issueID, description)
 }
 
-// DeleteIssueAttachments removes an issue's images, rows and files both.
-func (s *BoardService) DeleteIssueAttachments(ctx context.Context, issueID uint64) {
+// deleteIssueAttachments removes an issue's images, rows and files both.
+func (s *BoardService) deleteIssueAttachments(ctx context.Context, issueID uint64) {
 	if s.Attachments == nil {
 		return
 	}
@@ -398,7 +398,7 @@ func (s *BoardService) DeleteIssue(ctx context.Context, issueID uint64) error {
 		return err
 	}
 	s.deleteCommentsForIssue(ctx, issue.ID)
-	s.DeleteIssueAttachments(ctx, issue.ID)
+	s.deleteIssueAttachments(ctx, issue.ID)
 	s.publishBoard(issue.BoardID, "issue.deleted", issue.ID)
 	return nil
 }

@@ -161,7 +161,7 @@ func TestCountIssueCommentsGroupsByIssue(t *testing.T) {
 		}
 	}
 
-	counts := svc.CountIssueComments(context.Background(), []uint64{busy.ID, quiet.ID})
+	counts := svc.countIssueComments(context.Background(), []uint64{busy.ID, quiet.ID})
 	if counts[busy.ID] != 2 {
 		t.Fatalf("busy issue counted %d, want 2", counts[busy.ID])
 	}
