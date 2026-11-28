@@ -30,7 +30,7 @@ func TestExecuteDeployKeepsSuccessAfterNotifyStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc.ExecuteTask(context.Background(), task.ID)
+	svc.executeTask(context.Background(), task.ID)
 
 	var got model.DeployTask
 	if err := svc.DB.First(&got, task.ID).Error; err != nil {
@@ -64,7 +64,7 @@ func TestExecuteDeployRunsDynamicStagesInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc.ExecuteTask(context.Background(), task.ID)
+	svc.executeTask(context.Background(), task.ID)
 
 	var got model.DeployTask
 	if err := svc.DB.First(&got, task.ID).Error; err != nil {
@@ -118,7 +118,7 @@ func TestExecuteDeployFailsWhenStageFailsWithoutContinueOnError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc.ExecuteTask(context.Background(), task.ID)
+	svc.executeTask(context.Background(), task.ID)
 
 	var got model.DeployTask
 	if err := svc.DB.First(&got, task.ID).Error; err != nil {
@@ -165,7 +165,7 @@ func TestFailedDeployRunsFailedOutboundWebhookStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc.ExecuteTask(context.Background(), task.ID)
+	svc.executeTask(context.Background(), task.ID)
 
 	var got model.DeployTask
 	if err := svc.DB.First(&got, task.ID).Error; err != nil {

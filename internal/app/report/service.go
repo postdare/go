@@ -15,7 +15,6 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/runner"
 	"github.com/hellodeveye/postdare-go/internal/sse"
-	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -45,24 +44,18 @@ type ReportService struct {
 	Config *config.Config
 	Runner runner.CommandRunner
 	Hub    *sse.Hub
-	Logger *zap.Logger
 	Stages Stages
 }
 
 // New builds the application layer over a database, the configuration the
 // share tokens are derived from, the runner that captures a report, the hub
-// its log lines go to, the logger it reports through and the deploy-stage
-// bookkeeping it borrows.
-func New(database *gorm.DB, cfg *config.Config, cmdRunner runner.CommandRunner, hub *sse.Hub, logger *zap.Logger, stages Stages) *ReportService {
-	if logger == nil {
-		logger = zap.NewNop()
-	}
+// its log lines go to and the deploy-stage bookkeeping it borrows.
+func New(database *gorm.DB, cfg *config.Config, cmdRunner runner.CommandRunner, hub *sse.Hub, stages Stages) *ReportService {
 	return &ReportService{
 		DB:     database,
 		Config: cfg,
 		Runner: cmdRunner,
 		Hub:    hub,
-		Logger: logger,
 		Stages: stages,
 	}
 }

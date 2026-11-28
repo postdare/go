@@ -38,7 +38,7 @@ func TestExecuteRollbackKeepsRollbackedAfterNotifyStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc.ExecuteTask(context.Background(), task.ID)
+	svc.executeTask(context.Background(), task.ID)
 
 	var got model.DeployTask
 	if err := svc.DB.First(&got, task.ID).Error; err != nil {

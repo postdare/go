@@ -57,7 +57,7 @@ var readOnlyPrefixes = []string{
 	"mcp.",
 }
 
-// IsReadOnly reports whether a setting may be written through the API.
+// isReadOnly reports whether a setting may be written through the API.
 //
 // Two things make a key read only. The first is its namespace: the
 // server.*, database.*, jwt.*, deploy.*, app_log.* and mcp.* prefixes are
@@ -67,7 +67,12 @@ var readOnlyPrefixes = []string{
 //
 // The comparison is on the lower-cased key, so "JWT.Secret" is caught by the
 // same rule as "jwt.secret".
-func IsReadOnly(key string) bool {
+//
+// The rule is package-private because it is the package's own: the caller
+// asks whether a setting may be written by trying to write it, and the
+// refusal comes back as ErrSettingReadOnly. A caller that wants to ask the
+// question first has no need for the answer to be spelled out here.
+func isReadOnly(key string) bool {
 	lower := strings.ToLower(key)
 	if strings.Contains(lower, "secret") || strings.Contains(lower, "token") {
 		return true
@@ -80,12 +85,12 @@ func IsReadOnly(key string) bool {
 	return false
 }
 
-// ListSettings returns the stored settings, ordered by key.
+// listSettings returns the stored settings, ordered by key.
 //
 // The order is by key and not by insertion, because the settings are a set of
 // named values rather than a log: a reader wants them in a stable order they
 // can scan, and a key that changes value keeps its place in it.
-func (s *SettingsService) ListSettings(ctx context.Context) ([]model.Setting, error) {
+func (s *SettingsService) listSettings(ctx context.Context) ([]model.Setting, error) {
 	var settings []model.Setting
 	err := s.DB.WithContext(ctx).Order(clause.OrderByColumn{Column: clause.Column{Name: "key"}}).Find(&settings).Error
 	return settings, err
@@ -105,7 +110,7 @@ func (s *SettingsService) ListSettings(ctx context.Context) ([]model.Setting, er
 // ErrSettingReadOnly, because the server reads those from config.yaml at
 // startup and would keep using the old value.
 func (s *SettingsService) UpdateSetting(ctx context.Context, key string, value string) error {
-	if IsReadOnly(key) {
+	if isReadOnly(key) {
 		return ErrSettingReadOnly
 	}
 	setting := model.Setting{Key: key, Value: value}

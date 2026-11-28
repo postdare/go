@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -113,7 +114,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	switch err := h.User.ChangePassword(c.Request.Context(), id, req.OldPassword, req.NewPassword); {
 	case err == nil:
 	case errors.Is(err, user.ErrPasswordTooShort):
-		util.Error(c, http.StatusBadRequest, apierr.INVALID_PASSWORD, "New password must be at least 8 characters", nil)
+		util.Error(c, http.StatusBadRequest, apierr.INVALID_PASSWORD, fmt.Sprintf("New password must be at least %d characters", user.MinPasswordLength), nil)
 		return
 	case errors.Is(err, user.ErrUserNotFound):
 		util.Error(c, http.StatusUnauthorized, apierr.UNAUTHORIZED, "User not found", nil)

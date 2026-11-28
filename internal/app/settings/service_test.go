@@ -42,7 +42,7 @@ func TestListSettingsIsOrderedByKey(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	settings, err := svc.ListSettings(ctx)
+	settings, err := svc.listSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestUpdateSettingCreatesThenUpdates(t *testing.T) {
 	if err := svc.UpdateSetting(ctx, "theme", "dark"); err != nil {
 		t.Fatal(err)
 	}
-	settings, err := svc.ListSettings(ctx)
+	settings, err := svc.listSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestUpdateSettingCreatesThenUpdates(t *testing.T) {
 	if err := svc.UpdateSetting(ctx, "theme", "light"); err != nil {
 		t.Fatal(err)
 	}
-	settings, err = svc.ListSettings(ctx)
+	settings, err = svc.listSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +113,14 @@ func TestUpdateSettingRefusesReadOnlyKeys(t *testing.T) {
 		"my_token",
 		"JWT.Secret",
 	} {
-		if !IsReadOnly(key) {
+		if !isReadOnly(key) {
 			t.Errorf("%s should be read only", key)
 		}
 		if err := svc.UpdateSetting(ctx, key, "v"); err != ErrSettingReadOnly {
 			t.Errorf("%s: expected ErrSettingReadOnly, got %v", key, err)
 		}
 	}
-	settings, err := svc.ListSettings(ctx)
+	settings, err := svc.listSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestUpdateSettingAllowsFreeFormKeys(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()
 	for _, key := range []string{"theme", "board.default_view", "notify.email"} {
-		if IsReadOnly(key) {
+		if isReadOnly(key) {
 			t.Errorf("%s should be writable", key)
 		}
 		if err := svc.UpdateSetting(ctx, key, "v"); err != nil {

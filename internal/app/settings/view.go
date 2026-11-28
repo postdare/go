@@ -69,7 +69,7 @@ type MCPView struct {
 // empty, and the answer then carries no stored settings at all rather than
 // an empty list, which is what the API has always answered.
 func (s *SettingsService) View(ctx context.Context) SettingsView {
-	stored, _ := s.ListSettings(ctx)
+	stored, _ := s.listSettings(ctx)
 	return SettingsView{
 		AppLog: s.Config.AppLog,
 		Deploy: DeployView{

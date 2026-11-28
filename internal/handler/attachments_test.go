@@ -32,7 +32,7 @@ func setupAttachmentTest(t *testing.T) (*gorm.DB, *gin.Engine) {
 	cfg := &config.Config{}
 	cfg.DataDir = t.TempDir()
 	hub := sse.NewHub()
-	h := &Handler{DB: database, Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
+	h := &Handler{Config: cfg, Service: service.New(database, cfg, hub, zap.NewNop()), Hub: hub}
 	router := gin.New()
 	router.POST("/attachments", h.UploadAttachment)
 	return database, router

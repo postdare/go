@@ -62,7 +62,7 @@ func New(database *gorm.DB, cfg *config.Config, hub *sse.Hub, logger *zap.Logger
 	// first, so the report layer has a stage bookkeeper -- and then handed
 	// the report layer to the task layer.
 	svc.Tasks = task.New(database, cfg, svc.Runner, hub, notifier.New(logger), logger, nil)
-	svc.Reports = report.New(database, cfg, svc.Runner, hub, logger, svc.Tasks)
+	svc.Reports = report.New(database, cfg, svc.Runner, hub, svc.Tasks)
 	svc.Tasks.Reports = svc.Reports
 	return svc
 }

@@ -76,8 +76,8 @@ func (s *TaskService) executeCommandStage(ctx context.Context, project model.Pro
 	}
 }
 
-// DeployStages returns the ordered stages configured for a deploy.
-func DeployStages(project model.Project) []model.ProjectStage {
+// deployStages returns the ordered stages configured for a deploy.
+func deployStages(project model.Project) []model.ProjectStage {
 	return project.Stages
 }
 
@@ -110,7 +110,7 @@ func shouldRunDeferred(stage model.ProjectStage, terminalStatus string) bool {
 // executeDeferredStages runs the stages that were deferred to the end of the
 // deploy, in the order they were configured.
 func (s *TaskService) executeDeferredStages(ctx context.Context, project model.Project, task *model.DeployTask) {
-	for _, stage := range DeployStages(project) {
+	for _, stage := range deployStages(project) {
 		if !shouldRunDeferred(stage, task.Status) {
 			continue
 		}

@@ -24,7 +24,6 @@ import (
 )
 
 type Handler struct {
-	DB      *gorm.DB
 	Config  *config.Config
 	Service *service.Service
 	// Board is the application layer for the board, issue and comment domain:
@@ -66,7 +65,6 @@ type Handler struct {
 // by hand and get the attachments wired the wrong way round.
 func New(database *gorm.DB, cfg *config.Config, svc *service.Service, hub *sse.Hub, appVersion string) *Handler {
 	return &Handler{
-		DB:         database,
 		Config:     cfg,
 		Service:    svc,
 		Board:      board.New(database, hub, svc.Logger, svc),

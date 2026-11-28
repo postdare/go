@@ -290,12 +290,12 @@ func TestListEventsFiltersAndCounts(t *testing.T) {
 			ProjectID:  &project.ID,
 			EventType:  "push",
 		}
-		if err := svc.RecordEvent(context.Background(), &event); err != nil {
+		if err := svc.recordEvent(context.Background(), &event); err != nil {
 			t.Fatal(err)
 		}
 	}
 	other := model.WebhookEvent{Provider: model.GitProviderGitee, ProjectKey: "gitee-proj", EventType: "push"}
-	if err := svc.RecordEvent(context.Background(), &other); err != nil {
+	if err := svc.recordEvent(context.Background(), &other); err != nil {
 		t.Fatal(err)
 	}
 
@@ -336,7 +336,7 @@ func TestListEventsFiltersAndCounts(t *testing.T) {
 func TestLoadEventAnswersTheEventItFinds(t *testing.T) {
 	svc := newTestService(t)
 	event := model.WebhookEvent{Provider: model.GitProviderGitHub, ProjectKey: "gh-proj", EventType: "push"}
-	if err := svc.RecordEvent(context.Background(), &event); err != nil {
+	if err := svc.recordEvent(context.Background(), &event); err != nil {
 		t.Fatal(err)
 	}
 

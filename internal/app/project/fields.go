@@ -18,8 +18,12 @@ var projectFieldNames = map[string]bool{
 	"auto_deploy_enabled": true,
 }
 
-// ProjectFieldAllowed reports whether a patch may change the named field.
-func ProjectFieldAllowed(key string) bool {
+// projectFieldAllowed reports whether a patch may change the named field.
+//
+// The rule is package-private: a caller asks by patching, and a field that
+// may not change is simply not changed. Spelling the rule out here would let
+// a caller keep its own copy of the list, and two copies of a list drift.
+func projectFieldAllowed(key string) bool {
 	return projectFieldNames[key]
 }
 

@@ -268,7 +268,7 @@ func (s *TaskService) startTask(taskID uint64) error {
 		defer s.taskWG.Done()
 		defer s.unregisterCancel(taskID)
 		defer cancel()
-		s.ExecuteTask(ctx, taskID)
+		s.executeTask(ctx, taskID)
 	}()
 	return nil
 }
@@ -299,12 +299,12 @@ func (s *TaskService) isCanceled(ctx context.Context, taskID uint64) bool {
 	return task.Status == model.TaskCanceled
 }
 
-// ExecuteTask runs a deploy task to its end.
+// executeTask runs a deploy task to its end.
 //
 // It is the entry point the background goroutine calls. A task that has
 // already been canceled does not run at all: the cancel that came before the
 // launch has to win.
-func (s *TaskService) ExecuteTask(ctx context.Context, taskID uint64) {
+func (s *TaskService) executeTask(ctx context.Context, taskID uint64) {
 	var task model.DeployTask
 	if err := s.DB.WithContext(ctx).First(&task, taskID).Error; err != nil {
 		s.Logger.Error("load task failed", zap.Uint64("task_id", taskID), zap.Error(err))
@@ -339,7 +339,7 @@ func (s *TaskService) ExecuteTask(ctx context.Context, taskID uint64) {
 // then it is recorded as failed and the pipeline carries on, because the
 // project asked for that.
 func (s *TaskService) executeDeploy(ctx context.Context, project model.Project, task *model.DeployTask) {
-	for _, stage := range DeployStages(project) {
+	for _, stage := range deployStages(project) {
 		if !shouldRunInMainFlow(stage) {
 			continue
 		}

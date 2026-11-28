@@ -112,13 +112,13 @@ func findExistingOutboundWebhookConfig(stages []model.ProjectStage, target model
 	return model.OutboundWebhookStageConfig{}, false
 }
 
-// IsMaskedValue reports whether a value is a masked placeholder rather than a
+// isMaskedValue reports whether a value is a masked placeholder rather than a
 // real secret.
 //
 // A client that patches a project it just read sends the masked value back.
 // Treating that as a new secret would replace the real one with the mask, so
 // a masked value is recognised and left alone.
-func IsMaskedValue(value interface{}) bool {
+func isMaskedValue(value interface{}) bool {
 	s, ok := value.(string)
 	return ok && strings.Contains(s, "******")
 }
