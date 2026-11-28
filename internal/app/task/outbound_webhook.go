@@ -1,4 +1,4 @@
-package service
+package task
 
 import (
 	"context"
@@ -10,7 +10,13 @@ import (
 	"github.com/hellodeveye/postdare-go/internal/runner"
 )
 
-func (s *Service) runOutboundWebhookStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, cfg model.OutboundWebhookStageConfig) (stageOutcome, error) {
+// runOutboundWebhookStage sends the deploy's outcome to a chat channel.
+//
+// A notification card that links to the report needs the report's share link,
+// so the stage asks the report layer for it. The link is only asked for when
+// the card template is one that shows a link: a plain text message has
+// nowhere to put it.
+func (s *TaskService) runOutboundWebhookStage(ctx context.Context, project model.Project, task *model.DeployTask, name string, cfg model.OutboundWebhookStageConfig) (stageOutcome, error) {
 	if s.isCanceled(ctx, task.ID) {
 		return stageCanceled, nil
 	}
@@ -33,9 +39,11 @@ func (s *Service) runOutboundWebhookStage(ctx context.Context, project model.Pro
 			report = &found
 			// Ensure, never rotate: two notification stages on one task must link
 			// to the same report, and the earlier card's button must keep working.
-			if shared, url, shareErr := s.Reports.EnsureReportShare(ctx, found.ID); shareErr == nil {
-				report = &shared
-				reportURL = url
+			if s.Reports != nil {
+				if shared, url, shareErr := s.Reports.EnsureReportShare(ctx, found.ID); shareErr == nil {
+					report = &shared
+					reportURL = url
+				}
 			}
 		}
 	}
