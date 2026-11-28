@@ -2,44 +2,39 @@ package handler
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/hellodeveye/postdare-go/internal/apierr"
-	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/util"
 )
 
+// DashboardSummary answers the counts the front page shows.
+//
+// The counts are read independently, and one that cannot be read leaves its
+// number at zero rather than failing the page: the dashboard is a glance,
+// and a glance that answers nothing is worse than one that answers less.
 func (h *Handler) DashboardSummary(c *gin.Context) {
-	var projectTotal int64
-	var todayTotal int64
-	var successTotal int64
-	var failedTotal int64
-	today := time.Now().Truncate(24 * time.Hour)
-	h.DB.Model(&model.Project{}).Count(&projectTotal)
-	h.DB.Model(&model.DeployTask{}).Where("created_at >= ?", today).Count(&todayTotal)
-	h.DB.Model(&model.DeployTask{}).Where("created_at >= ? AND status IN ?", today, []string{model.TaskSuccess, model.TaskRollbacked}).Count(&successTotal)
-	h.DB.Model(&model.DeployTask{}).Where("created_at >= ? AND status = ?", today, model.TaskFailed).Count(&failedTotal)
-	var recentFailed []model.DeployTask
-	h.DB.Where("status = ?", model.TaskFailed).Order("created_at desc").Limit(5).Find(&recentFailed)
-	rate := 0.0
-	if todayTotal > 0 {
-		rate = float64(successTotal) / float64(todayTotal)
-	}
+	summary := h.Dashboard.Summary(c.Request.Context())
 	util.OK(c, gin.H{
-		"project_total":       projectTotal,
-		"today_deploy_total":  todayTotal,
-		"today_success_total": successTotal,
-		"today_failed_total":  failedTotal,
-		"success_rate":        rate,
-		"recent_failed_tasks": maskTasks(recentFailed),
+		"project_total":       summary.ProjectTotal,
+		"today_deploy_total":  summary.TodayDeployTotal,
+		"today_success_total": summary.TodaySuccessTotal,
+		"today_failed_total":  summary.TodayFailedTotal,
+		"success_rate":        summary.SuccessRate,
+		"recent_failed_tasks": maskTasks(summary.RecentFailedTasks),
 	})
 }
 
+// DashboardRecentDeployTasks answers the most recent deploy tasks.
+//
+// The tasks carry the project they belong to, masked: the project holds the
+// webhook secret, and a list of recent deploys is not a reason to hand it
+// out.
 func (h *Handler) DashboardRecentDeployTasks(c *gin.Context) {
-	var tasks []model.DeployTask
 	limit := util.ParseLines(c.Query("limit"), 10, 50)
-	if err := h.DB.Preload("Project").Order("created_at desc").Limit(limit).Find(&tasks).Error; err != nil {
+	tasks, err := h.Dashboard.RecentDeployTasks(c.Request.Context(), limit)
+	if err != nil {
 		util.Error(c, http.StatusInternalServerError, apierr.RECENT_TASKS_FAILED, "Failed to load recent deploy tasks", nil)
 		return
 	}
