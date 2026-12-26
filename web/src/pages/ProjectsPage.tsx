@@ -133,16 +133,14 @@ export function ProjectsPage() {
         </CardContent>
       </Card>
 
-      <DeployRunDialog
-        project={deployTarget ?? ({ id: 0, branch: "" } as Project)}
-        open={deployTarget !== null}
-        onClose={() => setDeployTarget(null)}
-        onDeploy={(branch) => {
-          if (deployTarget) {
-            deploy.mutate({ id: deployTarget.id, branch });
-          }
-        }}
-      />
+      {deployTarget && (
+        <DeployRunDialog
+          project={deployTarget}
+          open
+          onClose={() => setDeployTarget(null)}
+          onDeploy={(branch) => deploy.mutate({ id: deployTarget.id, branch })}
+        />
+      )}
     </>
   );
 }

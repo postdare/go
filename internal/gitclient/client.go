@@ -72,35 +72,12 @@ func (c *Client) listGitee(ctx context.Context, owner, repo string, refType RefT
 	if base == "" {
 		base = giteeDefaultBase
 	}
-	refs, err := refPath(refType)
-	if err != nil {
-		return nil, err
-	}
-	endpoint := base + "/api/v5/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/" + refs
-	var names []string
-	for page := 1; ; page++ {
-		q := url.Values{}
-		q.Set("per_page", fmt.Sprintf("%d", pageSize))
-		q.Set("page", fmt.Sprintf("%d", page))
+	endpoint := base + "/api/v5/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+	return c.listRefs(ctx, endpoint, refType, func(q url.Values, _ http.Header) {
 		if token := strings.TrimSpace(c.providers.Gitee.APIToken); token != "" {
 			q.Set("access_token", token)
 		}
-		var batch []struct {
-			Name string `json:"name"`
-		}
-		if err := c.getJSON(ctx, endpoint+"?"+q.Encode(), nil, &batch); err != nil {
-			return nil, err
-		}
-		for _, ref := range batch {
-			if name := strings.TrimSpace(ref.Name); name != "" {
-				names = append(names, name)
-			}
-		}
-		if len(batch) < pageSize {
-			break
-		}
-	}
-	return names, nil
+	})
 }
 
 func (c *Client) listGitHub(ctx context.Context, owner, repo string, refType RefType) ([]string, error) {
@@ -108,22 +85,34 @@ func (c *Client) listGitHub(ctx context.Context, owner, repo string, refType Ref
 	if base == "" {
 		base = githubDefaultBase
 	}
+	endpoint := base + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+	return c.listRefs(ctx, endpoint, refType, func(_ url.Values, h http.Header) {
+		if token := strings.TrimSpace(c.providers.GitHub.APIToken); token != "" {
+			h.Set("Authorization", "Bearer "+token)
+		}
+	})
+}
+
+// listRefs walks the paginated ref endpoint of one provider and returns the
+// names it saw. withAuth fills the per-request query/header the provider's
+// credential scheme needs (Gitee: access_token query; GitHub: Bearer header).
+func (c *Client) listRefs(ctx context.Context, endpoint string, refType RefType, withAuth func(url.Values, http.Header)) ([]string, error) {
 	refs, err := refPath(refType)
 	if err != nil {
 		return nil, err
 	}
-	endpoint := base + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/" + refs
+	endpoint = endpoint + "/" + refs
 	var names []string
 	for page := 1; ; page++ {
 		q := url.Values{}
 		q.Set("per_page", fmt.Sprintf("%d", pageSize))
 		q.Set("page", fmt.Sprintf("%d", page))
+		header := http.Header{}
+		if withAuth != nil {
+			withAuth(q, header)
+		}
 		var batch []struct {
 			Name string `json:"name"`
-		}
-		header := http.Header{}
-		if token := strings.TrimSpace(c.providers.GitHub.APIToken); token != "" {
-			header.Set("Authorization", "Bearer "+token)
 		}
 		if err := c.getJSON(ctx, endpoint+"?"+q.Encode(), header, &batch); err != nil {
 			return nil, err
