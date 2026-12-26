@@ -24,7 +24,7 @@ type fakeDeployer struct {
 }
 
 // CreateDeployTask records the call and hands back what the test set up.
-func (f *fakeDeployer) CreateDeployTask(ctx context.Context, project model.Project, triggerType string, ev *protocol.Event) (*model.DeployTask, error) {
+func (f *fakeDeployer) CreateDeployTask(ctx context.Context, project model.Project, triggerType string, branchOverride string, ev *protocol.Event) (*model.DeployTask, error) {
 	f.Calls++
 	f.Project = project
 	f.Trigger = triggerType

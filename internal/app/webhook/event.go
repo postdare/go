@@ -187,7 +187,7 @@ func (s *WebhookService) HandlePush(ctx context.Context, in Incoming) (*Decision
 		return &Decision{Handled: false, IgnoredReason: ignored, Event: dbEvent}, nil
 	}
 
-	task, err := s.Deploys.CreateDeployTask(ctx, *project, model.TriggerWebhook, ev)
+	task, err := s.Deploys.CreateDeployTask(ctx, *project, model.TriggerWebhook, "", ev)
 	if err != nil {
 		dbEvent.IgnoredReason = err.Error()
 		_ = s.recordEvent(ctx, dbEvent)

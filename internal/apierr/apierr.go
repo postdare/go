@@ -127,6 +127,8 @@ const (
 	PROJECT_LIST_FAILED     = "PROJECT_LIST_FAILED"
 	PROJECT_NOT_FOUND       = "PROJECT_NOT_FOUND"
 	PROJECT_UPDATE_FAILED   = "PROJECT_UPDATE_FAILED"
+	REPO_URL_NOT_CONFIGURED = "REPO_URL_NOT_CONFIGURED"
+	INVALID_REF_TYPE        = "INVALID_REF_TYPE"
 )
 
 // RECENT codes.
@@ -262,6 +264,8 @@ var All = map[string]bool{
 	PROJECT_LIST_FAILED:              true,
 	PROJECT_NOT_FOUND:                true,
 	PROJECT_UPDATE_FAILED:            true,
+	REPO_URL_NOT_CONFIGURED:          true,
+	INVALID_REF_TYPE:                 true,
 	RECENT_TASKS_FAILED:              true,
 	REPORT_LIST_FAILED:               true,
 	REPORT_LOAD_FAILED:               true,

@@ -28,3 +28,11 @@ mcp:
   enabled: true
   allow_mutation_tools: false
   api_token: "please-change-this-token"
+
+git_providers:
+  gitee:
+    api_token: ""
+    base_url: ""
+  github:
+    api_token: ""
+    base_url: ""

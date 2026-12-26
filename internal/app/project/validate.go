@@ -34,6 +34,9 @@ func validateProject(project model.Project) error {
 	if strings.TrimSpace(project.Branch) == "" {
 		return fmt.Errorf("branch is required")
 	}
+	if strings.TrimSpace(project.RepoURL) != "" && !isHTTPURL(project.RepoURL) {
+		return fmt.Errorf("repo_url must be an http(s) URL")
+	}
 	if project.AppLogPath != "" {
 		if _, err := SafeProjectAppLogPath(project); err != nil {
 			return err
@@ -70,4 +73,13 @@ func TailProjectAppLog(project model.Project, lines int) (string, error) {
 		return "", err
 	}
 	return util.TailFile(path, lines)
+}
+
+// isHTTPURL reports whether a string is an absolute http(s) URL. The project's
+// repository address is read through the provider API, which speaks HTTP, so a
+// scp-like or ssh address cannot be used for listing refs even if git itself
+// could check it out.
+func isHTTPURL(value string) bool {
+	lower := strings.ToLower(strings.TrimSpace(value))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
 }

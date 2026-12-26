@@ -42,5 +42,6 @@ func (s *TaskService) CommandEnv(project model.Project, task model.DeployTask) m
 		"POSTDARE_PROJECT_DIR":      project.AppDir,
 		"POSTDARE_COMMIT_ID":        target,
 		"POSTDARE_BEFORE_COMMIT_ID": base,
+		"POSTDARE_BRANCH":           task.Branch,
 	}
 }

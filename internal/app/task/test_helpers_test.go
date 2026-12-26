@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -32,7 +33,12 @@ func newTestService(t *testing.T) *TaskService {
 	cfg.AppLog.MaxAllowedLines = 5000
 	hub := sse.NewHub()
 	logger := zap.NewNop()
-	return New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, notifier.New(logger), logger, nil)
+	svc := New(database, cfg, &runner.LocalCommandRunner{LogDir: cfg.Deploy.LogDir, Timeout: cfg.CommandTimeout(), Hub: hub, Logger: logger}, hub, notifier.New(logger), logger, nil)
+	// A deploy runs on its own goroutine. A test that starts one must wait for
+	// it before the temp directory is removed, or the cleanup races the log
+	// writer and surfaces as a flaky cleanup failure rather than a real one.
+	t.Cleanup(func() { _ = svc.Shutdown(context.Background()) })
+	return svc
 }
 
 // commandStage builds a command stage for a test project.

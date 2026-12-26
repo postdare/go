@@ -13,7 +13,7 @@ import (
 // would let a patch write columns the API never meant to expose.
 var projectFieldNames = map[string]bool{
 	"name": true, "project_key": true, "git_provider": true, "branch": true,
-	"app_dir": true, "rollback_cmd": true, "deploy_stages": true,
+	"repo_url": true, "app_dir": true, "rollback_cmd": true, "deploy_stages": true,
 	"app_log_path": true, "webhook_secret": true,
 	"auto_deploy_enabled": true,
 }
@@ -63,6 +63,8 @@ func applyProjectUpdate(project *model.Project, key string, value interface{}) e
 		project.GitProvider = stringValue
 	case "branch":
 		project.Branch = stringValue
+	case "repo_url":
+		project.RepoURL = stringValue
 	case "app_dir":
 		project.AppDir = stringValue
 	case "rollback_cmd":
@@ -96,6 +98,8 @@ func projectUpdateValue(project model.Project, key string) interface{} {
 		return project.GitProvider
 	case "branch":
 		return project.Branch
+	case "repo_url":
+		return project.RepoURL
 	case "app_dir":
 		return project.AppDir
 	case "rollback_cmd":

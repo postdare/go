@@ -110,6 +110,7 @@ func RegisterRoutes(r *gin.Engine, h *Handler) {
 	secured.PATCH("/projects/:project_id", h.UpdateProject)
 	secured.DELETE("/projects/:project_id", h.DeleteProject)
 	secured.POST("/projects/:project_id/deploy-tasks", h.CreateProjectDeployTask)
+	secured.GET("/projects/:project_id/branches", h.ListProjectBranches)
 	secured.POST("/projects/:project_id/rollback-tasks", h.CreateProjectRollbackTask)
 	secured.GET("/projects/:project_id/app-logs", h.GetProjectAppLogs)
 	secured.GET("/projects/:project_id/app-logs/stream", h.StreamProjectAppLogs)

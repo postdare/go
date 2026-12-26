@@ -145,9 +145,17 @@ still accepted, so project configurations written before this change keep workin
 
 Every command stage -- not only report stages -- receives `POSTDARE_TASK_ID`,
 `POSTDARE_TRIGGER_TYPE`, `POSTDARE_PROJECT_DIR`, `POSTDARE_COMMIT_ID`, and
-`POSTDARE_BEFORE_COMMIT_ID`. Webhook deploys use the full `before..after` range;
-manual and MCP deploys use `HEAD^..HEAD`. Report-stage failures never change the
-deployment result.
+`POSTDARE_BEFORE_COMMIT_ID`, and `POSTDARE_BRANCH`. Webhook deploys use the full
+`before..after` range; manual and MCP deploys use `HEAD^..HEAD`. Report-stage
+failures never change the deployment result.
+
+`POSTDARE_BRANCH` is the branch the task is deploying: a webhook deploy uses the
+branch the push fired for, a manual deploy uses the branch picked in the run
+dialog when one was picked, and anything else uses the project's default branch.
+A `pull_code` stage should check it out with `git reset --hard "origin/$POSTDARE_BRANCH"`
+(or the equivalent for the host's mirror). Stages written before this variable
+existed hard-code a branch; they keep working, but a manual deploy that picks a
+different branch has no effect on them until the command reads `$POSTDARE_BRANCH`.
 
 A capture script must print the report object on stdout. The example script tolerates
 a model that wraps it in a code fence or adds a sentence after it, extracting the

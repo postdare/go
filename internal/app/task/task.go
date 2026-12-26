@@ -81,7 +81,7 @@ func (s *TaskService) LoadTaskStages(ctx context.Context, taskID uint64) ([]mode
 //
 // A task that cannot be started is marked failed rather than left pending: a
 // pending task with nobody running it would hold the project hostage.
-func (s *TaskService) CreateDeployTask(ctx context.Context, project model.Project, triggerType string, ev *webhook.Event) (*model.DeployTask, error) {
+func (s *TaskService) CreateDeployTask(ctx context.Context, project model.Project, triggerType string, branchOverride string, ev *webhook.Event) (*model.DeployTask, error) {
 	if s.isShuttingDown() {
 		return nil, ErrServiceShuttingDown
 	}
@@ -110,6 +110,9 @@ func (s *TaskService) CreateDeployTask(ctx context.Context, project model.Projec
 			Branch:      project.Branch,
 			Status:      model.TaskPending,
 		}
+		// A webhook push names the branch it fired for, and that branch wins.
+		// For every other trigger, an explicit branch override (the branch the
+		// operator picked in the run dialog) replaces the project default.
 		if ev != nil {
 			task.GitProvider = string(ev.Provider)
 			task.Branch = ev.Branch
@@ -117,6 +120,8 @@ func (s *TaskService) CreateDeployTask(ctx context.Context, project model.Projec
 			task.BeforeCommitID = ev.BeforeCommitID
 			task.CommitMessage = ev.CommitMessage
 			task.CommitAuthor = ev.CommitAuthor
+		} else if strings.TrimSpace(branchOverride) != "" {
+			task.Branch = strings.TrimSpace(branchOverride)
 		}
 		if err := tx.Create(task).Error; err != nil {
 			return err

@@ -88,7 +88,8 @@ SSE 的 `/stream` 路由允许把 token 放在 `?access_token=`，因为浏览�
 | GET | `/projects/{id}` | 详情（secret 脱敏） |
 | PATCH | `/projects/{id}` | 部分更新，白名单字段见下 |
 | DELETE | `/projects/{id}` | `204`；连带删任务、阶段、webhook 事件 |
-| POST | `/projects/{id}/deploy-tasks` | 触发部署，`202` |
+| POST | `/projects/{id}/deploy-tasks` | 触发部署，`202`；body `{"branch":"..."}` 可选，缺省用项目默认分支 |
+| GET | `/projects/{id}/branches` | 列仓库分支；`?ref_type=tag` 列标签；需项目配置 `repo_url` |
 | POST | `/projects/{id}/rollback-tasks` | 触发回滚，`202` |
 | GET | `/projects/{id}/app-logs` | `?lines=` 默认 500，上限 5000 |
 | GET | `/projects/{id}/app-logs/stream` | SSE |
@@ -326,6 +327,8 @@ DELETE 在项目还有 `pending`/`running` 任务时返回 `409`；物理的部�
 | `PROJECT_LIST_FAILED` | 500 | 读项目列表失败 |
 | `PROJECT_NOT_FOUND` | 404/422 | 项目 id 不存在（404）；看板关联的 `project_id` 不存在（422） |
 | `PROJECT_UPDATE_FAILED` | 409 | 写项目失败 |
+| `REPO_URL_NOT_CONFIGURED` | 422 | 项目未配置 `repo_url`（422）；列分支/标签接口无法读取仓库 |
+| `INVALID_REF_TYPE` | 400 | 不支持的 ref_type（400）；只接受 branch 或 tag |
 | `RECENT_TASKS_FAILED` | 500 | 读最近任务失败 |
 | `REPORT_LIST_FAILED` | 500 | 读报告列表失败 |
 | `REPORT_LOAD_FAILED` | 500 | 读报告详情失败 |

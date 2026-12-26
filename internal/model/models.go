@@ -67,6 +67,7 @@ type Project struct {
 	ProjectKey        string         `gorm:"size:100;uniqueIndex;not null" json:"project_key"`
 	GitProvider       string         `gorm:"size:50;not null;default:gitee" json:"git_provider"`
 	Branch            string         `gorm:"size:100;not null;default:main" json:"branch"`
+	RepoURL           string         `gorm:"size:500" json:"repo_url,omitempty"`
 	AppDir            string         `gorm:"size:500;not null" json:"app_dir"`
 	RollbackCmd       string         `gorm:"type:text" json:"rollback_cmd"`
 	Stages            []ProjectStage `gorm:"column:deploy_stages;serializer:json;type:json" json:"deploy_stages"`

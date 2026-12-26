@@ -159,6 +159,8 @@ DESCRIPTIONS = {
     "PROJECT_LIST_FAILED": "读项目列表失败",
     "PROJECT_NOT_FOUND": "项目 id 不存在（404）；看板关联的 `project_id` 不存在（422）",
     "PROJECT_UPDATE_FAILED": "写项目失败",
+    "REPO_URL_NOT_CONFIGURED": "项目未配置 `repo_url`（422）；列分支/标签接口无法读取仓库",
+    "INVALID_REF_TYPE": "不支持的 ref_type（400）；只接受 branch 或 tag",
     "RECENT_TASKS_FAILED": "读最近任务失败",
     "REPORT_LIST_FAILED": "读报告列表失败",
     "REPORT_LOAD_FAILED": "读报告详情失败",

@@ -122,6 +122,22 @@ POSTDARE_GO_ADMIN_PASSWORD
 
 自定义运行数据目录可设置 `POSTDARE_GO_DATA_DIR`。只有仍使用内置默认值的派生路径会跟随该目录迁移，例如默认 SQLite 路径和默认部署日志目录；如果 `database.path` 或 `deploy.log_dir` 已在 `config.yaml` 中显式配置，则以显式值为准。
 
+## Git providers（列分支/标签）
+
+「运行配置」弹窗会从代码仓库列分支/标签，供部署前选择。仓库地址取自项目的 `repo_url`，凭证来自 `config.yaml` 的 `git_providers`：
+
+```yaml
+git_providers:
+  gitee:
+    api_token: ""     # 私有仓库必填；公开仓库可留空
+    base_url: ""      # 留空使用 https://gitee.com
+  github:
+    api_token: ""     # 私有仓库必填
+    base_url: ""      # 留空使用 https://api.github.com
+```
+
+公开仓库无需 token 即可匿名列出分支；私有仓库必须在对应 provider 配置 token。部署接口 `POST /api/v1/projects/{id}/deploy-tasks` 的 body 可传 `{"branch": "..."}` 覆盖默认分支，命令阶段通过环境变量 `POSTDARE_BRANCH` 拿到所选分支。
+
 ## 开发启动
 
 ```bash

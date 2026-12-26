@@ -112,12 +112,16 @@ export function deleteProject(id: string | number) {
   return apiRequest<void>(`/api/v1/projects/${id}`, { method: "DELETE" });
 }
 
-export function triggerDeploy(id: string | number) {
-  return apiRequest<DataResponse<DeployTask>>(`/api/v1/projects/${id}/deploy-tasks`, { method: "POST", body: JSON.stringify({}) });
+export function triggerDeploy(id: string | number, branch?: string) {
+  return apiRequest<DataResponse<DeployTask>>(`/api/v1/projects/${id}/deploy-tasks`, { method: "POST", body: JSON.stringify(branch ? { branch } : {}) });
 }
 
 export function triggerRollback(id: string | number) {
   return apiRequest<DataResponse<DeployTask>>(`/api/v1/projects/${id}/rollback-tasks`, { method: "POST", body: JSON.stringify({}) });
+}
+
+export function listProjectBranches(id: string | number, refType: "branch" | "tag" = "branch") {
+  return apiRequest<ListResponse<string>>(withQuery(`/api/v1/projects/${id}/branches`, { ref_type: refType }));
 }
 
 export function listDeployTasks(params: Record<string, string | number | undefined> = {}) {

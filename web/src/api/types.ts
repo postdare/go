@@ -53,6 +53,7 @@ export interface Project {
   project_key: string;
   git_provider: GitProvider;
   branch: string;
+  repo_url?: string;
   app_dir: string;
   rollback_cmd?: string;
   deploy_stages?: ProjectStage[];

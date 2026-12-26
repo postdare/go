@@ -25,8 +25,9 @@ type Config struct {
 	Database DatabaseConfig `yaml:"database"`
 	JWT      JWTConfig      `yaml:"jwt"`
 	Deploy   DeployConfig   `yaml:"deploy"`
-	AppLog   AppLogConfig   `yaml:"app_log"`
-	MCP      MCPConfig      `yaml:"mcp"`
+	AppLog       AppLogConfig       `yaml:"app_log"`
+	MCP          MCPConfig          `yaml:"mcp"`
+	GitProviders GitProvidersConfig `yaml:"git_providers"`
 
 	AdminPassword string `yaml:"-"`
 }
@@ -62,6 +63,19 @@ type MCPConfig struct {
 	Enabled            bool   `yaml:"enabled"`
 	AllowMutationTools bool   `yaml:"allow_mutation_tools"`
 	APIToken           string `yaml:"api_token"`
+}
+
+// GitProvidersConfig holds the credentials used to talk to each git host's API
+// (listing branches/tags for the deploy run dialog). Tokens are optional for
+// public repositories; private repositories require the matching token.
+type GitProvidersConfig struct {
+	Gitee  GitProviderConfig `yaml:"gitee"`
+	GitHub GitProviderConfig `yaml:"github"`
+}
+
+type GitProviderConfig struct {
+	APIToken string `yaml:"api_token"`
+	BaseURL  string `yaml:"base_url"`
 }
 
 func Load(path string) (*Config, error) {

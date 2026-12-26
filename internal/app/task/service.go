@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/hellodeveye/postdare-go/internal/config"
+	"github.com/hellodeveye/postdare-go/internal/gitclient"
 	"github.com/hellodeveye/postdare-go/internal/model"
 	"github.com/hellodeveye/postdare-go/internal/notifier"
 	"github.com/hellodeveye/postdare-go/internal/runner"
@@ -43,6 +44,11 @@ var (
 	// ErrServiceShuttingDown answers a deploy asked for while the server is
 	// on its way down.
 	ErrServiceShuttingDown = errors.New("service is shutting down")
+	// ErrRepoURLNotConfigured answers a ref list for a project that has no
+	// repository URL configured to read from.
+	ErrRepoURLNotConfigured = errors.New("project repo_url is not configured")
+	// ErrInvalidRefType answers a ref list for an unsupported ref type.
+	ErrInvalidRefType = errors.New("unsupported ref type")
 )
 
 // Reports is the report bookkeeping the deploy pipeline needs: it captures a
@@ -70,6 +76,8 @@ type TaskService struct {
 	Logger   *zap.Logger
 	// Reports is the report bookkeeping the pipeline borrows.
 	Reports Reports
+	// GitClient lists a repository's branches/tags through the provider API.
+	GitClient *gitclient.Client
 
 	// cancelMu guards the two pieces of runtime state below. They are the
 	// task domain's own ledger: which tasks are in flight, and whether the
@@ -95,13 +103,14 @@ func New(database *gorm.DB, cfg *config.Config, cmdRunner runner.CommandRunner, 
 		logger = zap.NewNop()
 	}
 	return &TaskService{
-		DB:       database,
-		Config:   cfg,
-		Runner:   cmdRunner,
-		Hub:      hub,
-		Notifier: notify,
-		Logger:   logger,
-		Reports:  reports,
-		cancels:  map[uint64]context.CancelFunc{},
+		DB:        database,
+		Config:    cfg,
+		Runner:    cmdRunner,
+		Hub:       hub,
+		Notifier:  notify,
+		Logger:    logger,
+		Reports:   reports,
+		GitClient: gitclient.New(cfg.GitProviders),
+		cancels:   map[uint64]context.CancelFunc{},
 	}
 }

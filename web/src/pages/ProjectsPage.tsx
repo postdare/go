@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Loader2, Rocket, Settings } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { listProjects, triggerDeploy } from "../api/postdareGo";
+import type { Project } from "../api/types";
+import { DeployRunDialog } from "../components/DeployRunDialog";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, booleanTone } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -13,15 +16,19 @@ import { formatDate } from "../lib/utils";
 export function ProjectsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [deployTarget, setDeployTarget] = useState<Project | null>(null);
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => listProjects() });
   const deploy = useMutation({
-    mutationFn: (id: number) => triggerDeploy(id),
+    mutationFn: ({ id, branch }: { id: number; branch?: string }) => triggerDeploy(id, branch),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["deploy-tasks"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setDeployTarget(null);
       navigate(`/deploy-tasks/${res.data.id}`);
     }
   });
+
+  const openDeployDialog = (project: Project) => setDeployTarget(project);
 
   return (
     <>
@@ -57,8 +64,13 @@ export function ProjectsPage() {
                     <Td>{formatDate(project.updated_at)}</Td>
                     <Td>
                       <div className="flex items-center gap-2">
-                        <Button size="sm" variant="secondary" onClick={() => deploy.mutate(project.id)} disabled={deploy.isPending}>
-                          {deploy.isPending && deploy.variables === project.id ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openDeployDialog(project)}
+                          disabled={deploy.isPending && deploy.variables?.id === project.id}
+                        >
+                          {deploy.isPending && deploy.variables?.id === project.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
                             <Rocket className="h-3.5 w-3.5" />
@@ -68,7 +80,7 @@ export function ProjectsPage() {
                         <Button size="icon" variant="ghost" aria-label="Project settings" onClick={() => navigate(`/projects/${project.id}/settings`)}>
                           <Settings className="h-4 w-4" />
                         </Button>
-                        {deploy.isError && deploy.variables === project.id && (
+                        {deploy.isError && deploy.variables?.id === project.id && (
                           <span className="text-xs text-danger">{(deploy.error as Error)?.message ?? "Deploy failed"}</span>
                         )}
                       </div>
@@ -94,8 +106,14 @@ export function ProjectsPage() {
                   {project.git_provider} · {project.branch} · Updated {formatDate(project.updated_at)}
                 </div>
                 <div className="mt-3 flex items-center gap-2">
-                  <Button size="sm" variant="secondary" className="flex-1" onClick={() => deploy.mutate(project.id)} disabled={deploy.isPending}>
-                    {deploy.isPending && deploy.variables === project.id ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => openDeployDialog(project)}
+                    disabled={deploy.isPending && deploy.variables?.id === project.id}
+                  >
+                    {deploy.isPending && deploy.variables?.id === project.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Rocket className="h-3.5 w-3.5" />
@@ -106,7 +124,7 @@ export function ProjectsPage() {
                     <Settings className="h-4 w-4" />
                   </Button>
                 </div>
-                {deploy.isError && deploy.variables === project.id && (
+                {deploy.isError && deploy.variables?.id === project.id && (
                   <div className="mt-2 text-xs text-danger">{(deploy.error as Error)?.message ?? "Deploy failed"}</div>
                 )}
               </div>
@@ -114,6 +132,17 @@ export function ProjectsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <DeployRunDialog
+        project={deployTarget ?? ({ id: 0, branch: "" } as Project)}
+        open={deployTarget !== null}
+        onClose={() => setDeployTarget(null)}
+        onDeploy={(branch) => {
+          if (deployTarget) {
+            deploy.mutate({ id: deployTarget.id, branch });
+          }
+        }}
+      />
     </>
   );
 }

@@ -100,7 +100,8 @@ The new password must be at least 8 characters.
 | GET | `/api/v1/projects/{project_id}` | Get project |
 | PATCH | `/api/v1/projects/{project_id}` | Update project |
 | DELETE | `/api/v1/projects/{project_id}` | Delete project and related database records |
-| POST | `/api/v1/projects/{project_id}/deploy-tasks` | Trigger deploy, returns `202 Accepted` |
+| POST | `/api/v1/projects/{project_id}/deploy-tasks` | Trigger deploy, returns `202 Accepted`. Optional body `{"branch":"..."}` overrides the project's default branch for this run |
+| GET | `/api/v1/projects/{project_id}/branches` | List the project's repository branches (`?ref_type=tag` lists tags). Requires the project's `repo_url`. Returns `422 REPO_URL_NOT_CONFIGURED` if missing |
 | POST | `/api/v1/projects/{project_id}/rollback-tasks` | Trigger rollback, returns `202 Accepted` |
 | GET | `/api/v1/projects/{project_id}/app-logs` | Read app log tail |
 | GET | `/api/v1/projects/{project_id}/app-logs/stream` | Stream app log over SSE |

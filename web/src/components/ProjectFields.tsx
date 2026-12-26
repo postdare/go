@@ -66,6 +66,13 @@ export function ProjectFields({ value, onChange }: Props) {
       <Field label="Branch">
         <Input value={value.branch ?? "main"} onChange={(e) => set("branch", e.target.value)} />
       </Field>
+      <Field label="Repo URL">
+        <Input
+          value={value.repo_url ?? ""}
+          placeholder="https://gitee.com/owner/repo"
+          onChange={(e) => set("repo_url", e.target.value)}
+        />
+      </Field>
 
       <Field label="App directory">
         <Input value={value.app_dir ?? ""} onChange={(e) => set("app_dir", e.target.value)} />

@@ -30,7 +30,7 @@ var ErrEventNotFound = errors.New("webhook event not found")
 // It is asked for through this port rather than imported, so the webhook's
 // rules do not depend on where the deploy pipeline lives.
 type Deployer interface {
-	CreateDeployTask(ctx context.Context, project model.Project, triggerType string, ev *protocol.Event) (*model.DeployTask, error)
+	CreateDeployTask(ctx context.Context, project model.Project, triggerType string, branchOverride string, ev *protocol.Event) (*model.DeployTask, error)
 }
 
 // WebhookService holds the rules that decide what an inbound push means and

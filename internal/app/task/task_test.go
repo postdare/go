@@ -168,7 +168,7 @@ func TestCreateDeployTaskRefusesASecondLiveTask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, nil); err != ErrProjectBusy {
+	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, "", nil); err != ErrProjectBusy {
 		t.Fatalf("expected ErrProjectBusy, got %v", err)
 	}
 }
@@ -185,7 +185,7 @@ func TestCreateDeployTaskAllowsANewLiveTask(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	created, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, nil)
+	created, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestCreateDeployTaskRefusesARollbackWithoutACommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerRollback, nil); err != ErrMissingRollback {
+	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerRollback, "", nil); err != ErrMissingRollback {
 		t.Fatalf("expected ErrMissingRollback, got %v", err)
 	}
 }

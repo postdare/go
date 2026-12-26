@@ -41,7 +41,7 @@ func TestShutdownRejectsNewDeployTasks(t *testing.T) {
 	if err := svc.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, nil); err != ErrServiceShuttingDown {
+	if _, err := svc.CreateDeployTask(context.Background(), project, model.TriggerManual, "", nil); err != ErrServiceShuttingDown {
 		t.Fatalf("expected ErrServiceShuttingDown, got %v", err)
 	}
 }

@@ -60,6 +60,7 @@ var securedRoutes = map[routeSpec]bool{
 	{"PATCH", "/projects/:project_id"}:               true,
 	{"DELETE", "/projects/:project_id"}:              true,
 	{"POST", "/projects/:project_id/deploy-tasks"}:   true,
+	{"GET", "/projects/:project_id/branches"}:       true,
 	{"POST", "/projects/:project_id/rollback-tasks"}: true,
 	{"GET", "/projects/:project_id/app-logs"}:        true,
 	{"GET", "/projects/:project_id/app-logs/stream"}: true,
