@@ -66,7 +66,7 @@ export function DeployRunDialog({ project, open, onClose, onDeploy }: Props) {
       onClose={onClose}
       title="运行配置"
       description="选择本次部署要使用的分支或标签。"
-      width={560}
+      width={640}
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -84,52 +84,56 @@ export function DeployRunDialog({ project, open, onClose, onDeploy }: Props) {
         </>
       }
     >
-      <div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-muted">代码源</span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted">分支/标签</span>
-            <select
-              className="h-8 rounded-md border border-border bg-background px-2 text-xs text-ink outline-none focus:border-primary"
-              value={refType}
-              disabled={loading}
-              onChange={(event) => setRefType(event.target.value as RefType)}
-            >
-              <option value="branch">分支</option>
-              <option value="tag">标签</option>
-            </select>
+      <div className="flex items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <span className="block text-xs font-medium text-muted">代码源</span>
+          <div
+            className="mt-2 flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm text-ink"
+            title={sourceLabel}
+          >
+            <span className="truncate">{sourceLabel}</span>
           </div>
         </div>
-        <div className="mt-2 rounded-md border border-border bg-background px-3 py-2 text-sm text-ink">{sourceLabel}</div>
-      </div>
-
-      <div>
-        <span className="text-xs font-medium text-muted">{refType === "branch" ? "部署分支" : "部署标签"}</span>
-        <div className="mt-2">
-          {loading ? (
-            <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-muted">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              加载分支列表…
-            </div>
-          ) : (
-            <SearchSelect
-              options={refs}
-              value={selected}
-              disabled={listFailed || refs.length === 0}
-              placeholder={listFailed ? "分支列表不可用" : refs.length === 0 ? "仓库没有可用的分支" : "选择分支"}
-              onChange={setSelected}
-            />
-          )}
+        <div>
+          <span className="block text-xs font-medium text-muted">分支/标签</span>
+          <select
+            className="mt-2 h-9 rounded-md border border-border bg-background px-2 text-sm text-ink outline-none focus:border-primary"
+            value={refType}
+            disabled={loading}
+            onChange={(event) => setRefType(event.target.value as RefType)}
+          >
+            <option value="branch">分支</option>
+            <option value="tag">标签</option>
+          </select>
         </div>
-        {listFailed ? (
-          <p className="mt-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
-            无法从仓库拉取{refType === "branch" ? "分支" : "标签"}列表：{error}
-            <span className="mt-1 block text-muted">
-              将使用项目默认分支 <span className="font-mono text-ink">{project.branch}</span> 部署。
-            </span>
-          </p>
-        ) : null}
+        <div className="w-48">
+          <span className="block text-xs font-medium text-muted">{refType === "branch" ? "部署分支" : "部署标签"}</span>
+          <div className="mt-2">
+            {loading ? (
+              <div className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                加载分支列表…
+              </div>
+            ) : (
+              <SearchSelect
+                options={refs}
+                value={selected}
+                disabled={listFailed || refs.length === 0}
+                placeholder={listFailed ? "分支列表不可用" : refs.length === 0 ? "仓库没有可用的分支" : "选择分支"}
+                onChange={setSelected}
+              />
+            )}
+          </div>
+        </div>
       </div>
+      {listFailed ? (
+        <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
+          无法从仓库拉取{refType === "branch" ? "分支" : "标签"}列表：{error}
+          <span className="mt-1 block text-muted">
+            将使用项目默认分支 <span className="font-mono text-ink">{project.branch}</span> 部署。
+          </span>
+        </p>
+      ) : null}
     </DialogShell>
   );
 }
